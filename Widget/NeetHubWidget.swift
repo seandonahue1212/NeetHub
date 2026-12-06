@@ -53,18 +53,13 @@ struct WidgetContent: View {
         Group {
             if let month = entry.month {
                 Button(intent: RefreshNeetHubIntent()) {
-                    Group {
-                        if family == .systemSmall {
-                            ContributionGrid(month: month, tinted: renderingMode != .fullColor, stale: entry.stale)
-                        } else {
-                            WidgetFace(month: month, stale: entry.stale)
-                        }
-                    }
-                    .contentShape(Rectangle())
+                    ContributionGrid(month: month, tinted: renderingMode != .fullColor,
+                                     wide: family == .systemMedium, stale: entry.stale)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Refreshes your NeetCode activity from GitHub.")
-                .padding(family == .systemSmall ? EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16) : margins)
+                .padding(16)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Mark().frame(width: 32)
@@ -74,7 +69,7 @@ struct WidgetContent: View {
                 }.foregroundStyle(.white).padding(margins)
             }
         }.containerBackground(for: .widget) {
-            family == .systemSmall ? ContributionGrid.background : Palette.pine
+            ContributionGrid.background
         }
     }
 }

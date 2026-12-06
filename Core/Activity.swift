@@ -53,8 +53,11 @@ struct Day: Identifiable {
 
 struct Month {
     let days: [Day]
-    // Six complete weeks and the current week, from Sunday through today.
-    static let gridCapacity = 7 * 7
+    // Both widgets end today. The last column starts on Sunday and omits future days.
+    static let smallWeeks = 7
+    static let mediumWeeks = 16
+    static let gridCapacity = mediumWeeks * 7
+    let wideDays: [Day]
     let contributionDays: [Day]
     let streak: Int
     var total: Int { days.reduce(0) { $0 + $1.count } }
@@ -77,7 +80,8 @@ struct Month {
             let day = shift(n)
             return Day(date: day, problems: byDate[day]?.sorted() ?? [])
         }
-        contributionDays = grid
+        wideDays = grid
+        contributionDays = Array(grid.dropFirst((Self.mediumWeeks - Self.smallWeeks) * 7))
         let series = Array(grid.suffix(30))
         days = series
         offset = (calendar.component(.weekday, from: series[0].date) + 5) % 7
@@ -92,7 +96,13 @@ struct Month {
         let pattern = [0,1,2,0,1,3,1,0,0,2,1,4,2,0,1,0,3,1,2,1,0,2,3,0,1,2,1,4,2,3]
         let names = ["two-integer-sum", "binary-search", "anagram-groups", "merge-intervals",
                      "reverse-a-linked-list", "valid-parentheses", "climbing-stairs", "sort-colors"]
-        return Month(pattern.enumerated().flatMap { index, count -> [Solve] in
+        let earlier = (0..<(gridCapacity - pattern.count)).compactMap { index -> Solve? in
+            guard (index * 17 + index / 7) % 13 < 4,
+                  let date = Calendar.current.date(byAdding: .day, value: index - gridCapacity + 1, to: now)
+            else { return nil }
+            return Solve(names[index % names.count], date)
+        }
+        return Month(earlier + pattern.enumerated().flatMap { index, count -> [Solve] in
             let day = Calendar.current.date(byAdding: .day, value: index - 29, to: now)!
             return (0..<count).map { Solve(names[(index + $0) % names.count], day) }
         }, now: now)

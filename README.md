@@ -1,6 +1,6 @@
 # NeetHub
 
-An iPhone app and Home Screen widget for NeetCode practice. The small widget shows a GitHub-style grid of seven weeks. The medium widget and app show 30 days of activity and your streak. Tap any day in the app to see its problems. Built with SwiftUI and WidgetKit for iOS 17 or later.
+An iPhone app and Home Screen widget for NeetCode practice. The GitHub-style heatmap covers seven weeks on the small widget and 16 weeks on the medium widget. The app shows 30 days of activity and your streak. Tap any day in the app to see its problems. Built with SwiftUI and WidgetKit for iOS 17 or later.
 
 <p>
   <img src="Screenshots/Welcome.png" width="265" alt="NeetHub welcome screen and medium widget preview">
@@ -39,8 +39,8 @@ Both screenshots show the built-in sample data. NeetHub reads the default branch
 
 ## How counting works
 
-- The small widget reads down each column from Sunday to Saturday. It shows six full weeks and the current week through today. Future cells are blank. The five shades represent 0, 1, 2, 3 or 4+ solves. In tinted mode, iOS supplies the color.
-- The app and medium widget use Monday-first weeks and include today plus the preceding 29 local calendar days. The medium widget outlines today.
+- Both widgets read down each column from Sunday to Saturday. The small widget shows six full weeks and the medium widget shows 15, plus the current week through today. Future cells are blank. The five shades represent 0, 1, 2, 3 or 4+ solves. In tinted mode, iOS supplies the color.
+- The app uses Monday-first weeks and includes today plus the preceding 29 local calendar days.
 - A commit such as `Add: binary-search - submission-2` counts once per problem per day, using its author timestamp in your current time zone. Solving the same problem on another day counts again.
 - A streak can exceed 30 days. Yesterday’s streak remains active until the end of today.
 - Commit messages omit the verdict. If you sync all attempts, wrong answers can count too. Manually synced submissions can appear on their sync date. Changing the filter won’t correct older commits.

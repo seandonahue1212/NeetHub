@@ -26,40 +26,14 @@ struct Mark: View {
     }
 }
 
-struct MiniGrid: View {
-    let month: Month
-    var body: some View {
-        GeometryReader { geo in
-            let pitch = min(geo.size.width / 7, geo.size.height / CGFloat(month.rows))
-            let side = pitch * 0.79
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(month.days.enumerated()), id: \.element.id) { index, day in
-                    let position = index + month.offset
-                    RoundedRectangle(cornerRadius: side * 0.23)
-                        .fill(Palette.tile(day.count))
-                        .overlay {
-                            if day.date == month.today.date {
-                                RoundedRectangle(cornerRadius: side * 0.25)
-                                    .stroke(.white, lineWidth: 1.3).padding(-1)
-                            }
-                        }
-                        .frame(width: side, height: side)
-                        .position(x: (CGFloat(position % 7) + 0.5) * pitch,
-                                  y: (CGFloat(position / 7) + 0.5) * pitch)
-                }
-            }
-            .frame(width: pitch * 7, height: pitch * CGFloat(month.rows))
-            .position(x: geo.size.width / 2, y: geo.size.height / 2)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// GitHub-style weeks run down columns, with no cells after today.
 struct ContributionGrid: View {
     let month: Month
     let tinted: Bool
+    var wide = false
     var stale = false
+    private var days: [Day] { wide ? month.wideDays : month.contributionDays }
+    private var columns: Int { wide ? Month.mediumWeeks : Month.smallWeeks }
     @Environment(\.displayScale) private var scale
 
     private static let opacity = [0.10, 0.25, 0.50, 0.75, 1.0]
@@ -68,59 +42,32 @@ struct ContributionGrid: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let width = min(proxy.size.width, proxy.size.height)
-            // Seven squares separated by six gaps, each a quarter of a square.
-            let pitch = width / 6.8
-            let side = snap(pitch * 0.8)
+            // Keep squares the same size in both families. Distribute the extra width
+            // across the gaps so the first and last weeks align with the inset.
+            let size = proxy.size
+            let cell = min(size.height / 8.5, size.width / (CGFloat(columns) * 1.2 - 0.2))
+            let xPitch = (size.width - cell) / CGFloat(columns - 1)
+            let yPitch = (size.height - cell) / 6
+            let side = snap(cell)
             ZStack(alignment: .topLeading) {
-                ForEach(Array(month.contributionDays.enumerated()), id: \.element.id) { index, day in
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
                     let level = min(day.count, 4)
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(tinted ? Color.white : Color(white: Double(Self.gray[level]) / 255))
                         // Tinted Home Screens replace opaque colors. Encode intensity in alpha.
                         .opacity(tinted ? Self.opacity[level] : 1)
                         .frame(width: side, height: side)
-                        .offset(x: snap(CGFloat(index / 7) * pitch),
-                                y: snap(CGFloat(index % 7) * pitch))
+                        .offset(x: snap(CGFloat(index / 7) * xPitch),
+                                y: snap(CGFloat(index % 7) * yPitch))
                 }
             }
-            .frame(width: width, height: width, alignment: .topLeading)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))
-            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("NeetCode. \(month.contributionDays.reduce(0) { $0 + $1.count }) solves in \(month.contributionDays.count) days. \(month.today.count) today. \(stale ? "Sync failed." : "")")
+        .accessibilityLabel("NeetCode. \(days.reduce(0) { $0 + $1.count }) solves in \(days.count) days. \(month.today.count) today. \(stale ? "Sync failed." : "")")
     }
 
     private func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
-}
-
-struct WidgetFace: View {
-    let month: Month
-    var stale = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Mark().frame(width: 21)
-                    Text("NeetCode").font(.system(size: 16, weight: .semibold, design: .rounded))
-                }
-                Spacer(minLength: 2)
-                Text("\(month.total)").font(.system(size: 40, weight: .bold, design: .rounded))
-                Text("Solves in 30 days").font(.system(size: 13)).foregroundStyle(.white.opacity(0.78))
-                Spacer(minLength: 3)
-                Label(stale ? "Check sync" : "\(month.streak)-day streak",
-                      systemImage: stale ? "exclamationmark.circle.fill" : "flame.fill")
-                    .foregroundStyle(Palette.orange).font(.system(size: 13, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .lineLimit(1).minimumScaleFactor(0.7)
-            MiniGrid(month: month).frame(maxWidth: .infinity)
-        }
-        .foregroundStyle(.white)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("NeetCode. \(month.total) solves in 30 days. \(month.today.count) today. \(month.streak)-day streak. \(stale ? "Sync failed." : "")")
-    }
 }

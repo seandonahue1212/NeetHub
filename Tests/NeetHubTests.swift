@@ -92,6 +92,22 @@ final class NeetHubTests: XCTestCase {
         XCTAssertEqual(before.today.date, after.contributionDays[41].date)
     }
 
+    func testMediumGridSpansSixteenSundayFirstWeeks() {
+        let now = date("2026-12-06T17:45:00Z")
+        let first = date("2026-08-23T04:00:00Z")
+        let month = Month([Solve("first", first), Solve("before", first.addingTimeInterval(-1)),
+                           Solve("today", now)], now: now, calendar: calendar)
+        XCTAssertEqual(month.wideDays.count, 106)
+        XCTAssertEqual(month.wideDays.first?.date, first)
+        XCTAssertEqual(month.wideDays.first?.problems, ["first"])
+        XCTAssertEqual(month.wideDays[105].problems, ["today"])
+        XCTAssertEqual(month.total, 1)
+        XCTAssertEqual(month.wideDays.dropFirst(63).map(\.date), month.contributionDays.map(\.date))
+        let saturday = Month([], now: date("2026-12-05T22:00:00Z"), calendar: calendar)
+        XCTAssertEqual(saturday.wideDays.count, 112)
+        XCTAssertEqual(saturday.wideDays[7].date, month.wideDays[0].date)
+    }
+
     func testWindowAndGraceDay() {
         let now = date("2026-11-02T23:00:00Z")
         let solves = (1...35).map { Solve("same", calendar.date(byAdding: .day, value: -$0, to: now)!) }
@@ -133,14 +149,20 @@ final class NeetHubTests: XCTestCase {
         let client = GitHub { request in
             calls += 1
             XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
-            let rows = (calls == 1 ? 0..<49 : 49..<52).map { i in
+            let range: Range<Int>
+            switch calls {
+            case 1: range = 0..<100
+            case 2: range = 100..<112
+            default: range = 112..<115
+            }
+            let rows = range.map { i in
                 self.record("Add: binary-search - submission-5",self.calendar.date(byAdding: .day,value: -i,to: now)!)
             }
             return self.response(request, "[" + rows.joined(separator: ",") + "]")
         }
         let data = try await client.fetch(repo, token: nil, now: now, calendar: calendar)
-        XCTAssertEqual(calls,2)
-        XCTAssertEqual(Month(data.solves, now: now, calendar: calendar).streak,52)
+        XCTAssertEqual(calls,3)
+        XCTAssertEqual(Month(data.solves, now: now, calendar: calendar).streak,115)
     }
     func testNetworkErrors() async throws {
         for code in [401,403,404,429,500,200] {

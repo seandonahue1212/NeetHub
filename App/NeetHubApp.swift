@@ -153,12 +153,14 @@ struct Welcome: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Your NeetCode\nactivity at a glance")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                        Text("See the last 30 days of solves on your Home Screen, updated from GitHub.")
+                        Text("See up to 16 weeks of solves on your Home Screen, updated from GitHub.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(spacing: 10) {
-                        WidgetFace(month: .sample())
-                            .padding(20).frame(height: 178).background(Palette.pine, in: .rect(cornerRadius: 28))
+                        ContributionGrid(month: .sample(), tinted: false, wide: true)
+                            .padding(16)
+                            .aspectRatio(1034.0 / 488.0, contentMode: .fit)
+                            .background(ContributionGrid.background, in: .rect(cornerRadius: 28))
                         Text("Widget preview with sample data").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)

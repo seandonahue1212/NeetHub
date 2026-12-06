@@ -106,7 +106,7 @@ enum Storage {
         }
     }
 
-    static func importActivity(_ report: ActivityReport, expected: Connection?) async throws {
+    static func importActivity(_ report: ActivityReport, expected: Connection?, request: SafariRequest? = nil) async throws {
         // Never move a scan into a different connected account.
         let repo = report.repository ?? .onDevice
         if let old = expected, !old.localOnly, old.repo.name.lowercased() != repo.name.lowercased() {
@@ -120,6 +120,7 @@ enum Storage {
             history = try await GitHub().fetch(repo, token: secret)
         }
         try Task.checkCancellation()
+        if let request, safariRequest != request || request.expires <= Date.now { throw CancellationError() }
         guard connection == expected else { throw ActivityReport.Failure.differentAccount }
         try connect(repo, token: secret, history: history,
                     acceptedSince: report.repository == nil ? nil : (expected?.acceptedSince ?? report.start), report: report)
@@ -212,5 +213,19 @@ enum HistoryError: LocalizedError {
     case switchAccount
     var errorDescription: String? {
         "You have imported solves in this repository. Remove them or disconnect before switching repositories."
+    }
+}
+
+extension Storage {
+    private static let requestFile = "safari-import.json"
+    static var safariRequest: SafariRequest? { read(requestFile) }
+
+    static func saveRequest(_ request: SafariRequest) throws {
+        try write(request, file: requestFile)
+    }
+
+    static func endRequest(_ id: UUID) {
+        guard safariRequest?.id == id, let folder else { return }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(requestFile))
     }
 }

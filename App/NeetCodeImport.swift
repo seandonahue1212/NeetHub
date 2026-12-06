@@ -8,7 +8,6 @@ struct NeetCodeImport: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = ImportBrowser()
     @State private var safari = false
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -60,21 +59,13 @@ struct NeetCodeImport: View {
             }
         }
         .interactiveDismissDisabled(browser.phase == .saving)
-        .sheet(isPresented: $safari) {
-            NavigationStack {
-                SafariGuide(localOnly: account?.localOnly == true)
-                    .safeAreaInset(edge: .top) {
-                        Text("Google requires a separate browser for sign-in. This fallback uses one Safari share.")
-                            .font(.callout).padding().frame(maxWidth: .infinity).background(.thinMaterial)
-                    }
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { safari = false } } }
-            }
+        .sheet(isPresented: $safari, onDismiss: {
+            if Storage.connection != account { dismiss() }
+        }) {
+            GoogleImport(account: account) { safari = false }
         }
-        .onChange(of: scenePhase) { _, state in
-            if state == .active, safari, Storage.connection != account {
-                safari = false
-                dismiss()
-            }
+        .onChange(of: browser.googleRequested) { _, requested in
+            if requested { browser.googleRequested = false; safari = true }
         }
         .onAppear { browser.begin(account) }
         .onDisappear { browser.stop() }
@@ -128,6 +119,7 @@ private struct BrowserSurface: UIViewRepresentable {
 /// lasts only for this sheet. Never inspect an OAuth page, credentials or cookies.
 @MainActor private final class ImportBrowser: NSObject, ObservableObject, WKUIDelegate, WKNavigationDelegate {
     enum Phase { case signIn, checking, configure, scanning, saving, complete, failure }
+    @Published var googleRequested = false
     @Published private(set) var phase = Phase.signIn
     @Published private(set) var host = "neetcode.io"
     @Published private(set) var loading = true
@@ -381,8 +373,8 @@ private struct BrowserSurface: UIViewRepresentable {
         guard allowed else {
             decisionHandler(.cancel)
             if url.host == "accounts.google.com" {
-                task?.cancel()
-                fail("Google requires its own browser for sign-in. Use Safari for this account, or try again with GitHub if that’s how you registered.")
+                closePopup()
+                googleRequested = true
             }
             return
         }

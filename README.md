@@ -4,7 +4,7 @@ An iPhone app and Home Screen widget for NeetCode practice. The GitHub-style hea
 
 <p>
   <img src="Screenshots/Welcome.png" width="265" alt="NeetHub welcome screen">
-  <img src="Screenshots/Connect.png" width="265" alt="NeetCode sign-in inside NeetHub">
+  <img src="Screenshots/Google.png" width="265" alt="Automatic Google setup with NeetHub Import">
   <img src="Screenshots/Activity.png" width="265" alt="Interactive calendar with selected problems">
 </p>
 
@@ -13,11 +13,17 @@ The screenshots use sample data. NeetHub works offline with manual imports. Opti
 ## One-time setup
 
 1. Tap **Sign in to NeetCode**. Already using NeetHub? Open **Add past solves → Import all from NeetCode**.
-2. Choose **GitHub** if that’s how you usually sign in to NeetCode. Finish sign-in and keep NeetHub open. It automatically checks the dates in Daily Activity, saves accepted solves on this iPhone and refreshes the widget. No Safari share or separate import confirmation is needed.
-3. If NeetCode already has **Auto-commit on submission** and **Accepted Only** enabled, NeetHub detects the repository. Otherwise you can keep the history private or choose **Set up future sync**. Enabling this on NeetCode publishes future solution code to a public GitHub repository. Skip **Sync All Now**.
+2. Use the same account you practice with. For **GitHub**, sign in inside NeetHub and keep the app open. For **Google**, tap **I use Google** and follow the steps below. Both routes automatically save accepted solves and request a widget refresh.
+3. If NeetCode already has **Auto-commit on submission** and **Accepted Only** enabled, NeetHub detects the repository. Otherwise the import stays on your device. For automatic updates, enable both options on [NeetCode’s GitHub settings page](https://neetcode.io/profile/github) and run the import again or connect the repository in NeetHub settings. This publishes future solution code to a public GitHub repository. Skip **Sync All Now**.
 4. Touch and hold the Home Screen, tap **Edit → Add Widget** (or **+**), search for **NeetHub**, and choose a size.
 
-**Use Google to sign in?** [Google restricts embedded sign-in](https://developers.google.com/identity/protocols/oauth2/policies). Choose **I use Google** for the one-time Safari fallback. Sign in, follow the instructions on the setup screen, then tap **Share → NeetHub** and confirm once. Use the same account you practice with.
+### Sign in with Google
+
+[Google requires a supported browser](https://developers.google.com/identity/protocols/oauth2/policies). NeetHub uses a Safari web extension to import history without the Share sheet.
+
+1. Tap **Open extension settings**, enable **NeetHub Import** and allow access to **neetcode.io**. On iOS versions before 26.2, open **Settings → Apps → Safari → Extensions → NeetHub Import** manually. On iOS 17, Safari is directly under Settings.
+2. Return to NeetHub. If the tab doesn’t open automatically, tap **Open NeetCode in Safari**. If your default browser is different, copy the full link into Safari.
+3. Sign in with Google if prompted. Keep the tab open until you see the saved count, then return to NeetHub. If you don’t see the NeetHub message, check site access and restart the import. You can disable the extension once the import finishes. The widget uses GitHub for future updates.
 
 ### How the scan works
 
@@ -56,7 +62,7 @@ Dates without a time keep their calendar day when you travel. ISO timestamps wit
 
 1. In Xcode, sign in with your Apple developer account. Use a team that supports the App Groups capability.
 2. Pick a unique reverse-DNS identifier. Change `BASE_BUNDLE_ID` in **Config.xcconfig**, or set it in an untracked **Local.xcconfig** beside that file. For example, use `BASE_BUNDLE_ID = com.yourname.neethub` with your own name.
-3. In **Signing & Capabilities**, select the same team and automatic signing for **NeetHub**, **NeetHubWidget** and **NeetHubShare**. All three targets must have the same App Group, such as `group.com.yourname.neethub`. The project derives the group and extension ID from the base ID. If Xcode asks, register the group and make sure all three profiles include it.
+3. In **Signing & Capabilities**, select the same team and automatic signing for **NeetHub**, **NeetHubWidget**, **NeetHubShare** and **NeetHubSafari**. All four targets must have the same App Group, such as `group.com.yourname.neethub`. The project derives the group and extension ID from the base ID. If Xcode asks, register the group and make sure all three profiles include it.
 4. Select your connected iPhone, enable Developer Mode if prompted, then run the NeetHub scheme.
 
 ## Refresh timing
@@ -83,12 +89,14 @@ Saving imports requests a widget reload. On-device tracking rolls over at local 
 
 The in-app browser uses a temporary WebKit session. NeetCode and GitHub handle authentication. NeetHub checks the NeetCode page for sign-in status, sync settings and accepted activity. The importer doesn’t read passwords, cookies, tokens or solution code. Closing the import screen ends the session.
 
-GitHub requests go directly from your device to the [commits API](https://docs.github.com/en/rest/commits/commits#list-commits). The app, widget and Share extension share a local cache of problem IDs, dates and repository settings. The Safari extension passes the standard repository name, scan time, date count, and accepted problem IDs and times to NeetHub. It never reads cookies, passwords, session tokens or solution code. The backfill never writes to GitHub. Private-repository tokens are stored in the shared device-only Keychain. **Disconnecting removes the local connection, token, cache and imported solves.** It leaves your GitHub repository unchanged. Revoke a token separately in GitHub settings.
+The Safari web extension runs only on neetcode.io and www.neetcode.io. NeetHub creates an import request that expires after 30 minutes. The extension checks that request before examining activity and binds it to one Safari tab and profile. After a successful save or cancellation, the request is removed. The extension sends accepted dates and problem IDs to its native component on this iPhone. It never requests access to Google’s sign-in site.
+
+GitHub requests go directly from your device to the [commits API](https://docs.github.com/en/rest/commits/commits#list-commits). The app, widget and both extensions share a local cache of problem IDs, dates and repository settings. The Safari extension passes the standard repository name, scan time, date count, and accepted problem IDs and times to NeetHub. It never reads cookies, passwords, session tokens or solution code. The backfill never writes to GitHub. Private-repository tokens are stored in the shared device-only Keychain. **Disconnecting removes the local connection, token, cache and imported solves.** It leaves your GitHub repository unchanged. Revoke a token separately in GitHub settings.
 
 ## Development
 
 For a hands-free first launch, set the Xcode scheme environment variable `NEETHUB_PUBLIC_REPOSITORY` to `owner/name` for one run. The app checks public access before saving. GitHub counting stays paused until confirmed in the app. For a repository known to sync accepted submissions only, you can also supply `NEETHUB_ACCEPTED_SINCE` with an ISO 8601 start time, including a time zone. This can confirm a matching, unconfirmed connection. Remove both variables after setup. Use the in-app form for private repositories.
 
-Run `swift test` in this directory on macOS to test the shared Swift logic. Tests use local fixtures and require no GitHub account. Run `node --test ShareTests/History.test.cjs` for the shared in-app and Safari extraction fixtures. To check the scan in an isolated WebKit world on macOS, run `swiftc -parse-as-library ShareTests/WebKitCheck.swift -o /tmp/NeetHubWebCheck && /tmp/NeetHubWebCheck` from the project directory. This test uses an offline page with fictional submissions. Use the NeetHub scheme’s Test action on a fresh iPhone simulator to exercise onboarding, import review and persistence. The UI test skips existing configurations and physical devices.
+Run `swift test` in this directory on macOS to test the shared Swift logic. Tests use local fixtures and require no GitHub account. Run `node --test ShareTests/*.test.cjs` for the shared in-app and Safari extraction fixtures. To check the scan in an isolated WebKit world on macOS, run `swiftc -parse-as-library ShareTests/WebKitCheck.swift -o /tmp/NeetHubWebCheck && /tmp/NeetHubWebCheck` from the project directory. This test uses an offline page with fictional submissions. Use the NeetHub scheme’s Test action on a fresh iPhone simulator to exercise onboarding, import review and persistence. The UI test skips existing configurations and physical devices.
 
 NeetHub is an independent project and is unaffiliated with NeetCode or GitHub.

@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct SolveGridApp: App {
+struct NeetHubApp: App {
     var body: some Scene { WindowGroup { RootView() } }
 }
 
@@ -38,7 +38,7 @@ struct RootView: View {
                                 Button("Repository settings", systemImage: "gearshape") { settings = true }
                             }
                         }
-                        .navigationTitle(demo ? "Sample data" : "SolveGrid")
+                        .navigationTitle(demo ? "Sample data" : "NeetHub")
                         .navigationBarTitleDisplayMode(.inline)
                 } else if busy {
                     ProgressView("Connecting to GitHub…")
@@ -80,15 +80,16 @@ struct RootView: View {
     @MainActor private func connectOnFirstLaunch() async {
         guard !attemptedSetup else { return }
         attemptedSetup = true
-        guard let name = ProcessInfo.processInfo.environment["SOLVEGRID_PUBLIC_REPOSITORY"] else { return }
+        let environment = ProcessInfo.processInfo.environment
+        guard let name = environment["NEETHUB_PUBLIC_REPOSITORY"] ?? environment["SOLVEGRID_PUBLIC_REPOSITORY"] else { return }
         if let connection {
             let matches = (try? Repository(name)) == connection.repo
             let cache = Storage.history(connection)
-            print("SolveGrid existing repository matches: \(matches). Cache verified: \(cache != nil).")
+            print("NeetHub existing repository matches: \(matches). Cache verified: \(cache != nil).")
             return
         }
         guard !demo, !settings else { return }
-        print("SolveGrid verifying public access.")
+        print("NeetHub verifying public access.")
         busy = true
         defer { busy = false }
         do {
@@ -100,12 +101,12 @@ struct RootView: View {
             connection = Storage.connection
             history = result
             WidgetCenter.shared.reloadAllTimelines()
-            print("SolveGrid setup completed. Cache verified: \(connection.flatMap(Storage.history) != nil)")
+            print("NeetHub setup completed. Cache verified: \(connection.flatMap(Storage.history) != nil)")
         } catch {
             if Task.isCancelled { attemptedSetup = false }
             else {
                 self.error = error.localizedDescription
-                print("SolveGrid setup failed: \(error.localizedDescription)")
+                print("NeetHub setup failed: \(error.localizedDescription)")
             }
         }
     }
@@ -136,7 +137,7 @@ struct Welcome: View {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(spacing: 10) {
                         Mark().frame(width: 27).padding(7).background(Palette.pine, in: .rect(cornerRadius: 12))
-                        Text("SolveGrid").font(.system(.title2, design: .rounded, weight: .bold))
+                        Text("NeetHub").font(.system(.title2, design: .rounded, weight: .bold))
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 12) {

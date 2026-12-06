@@ -45,13 +45,13 @@
 		000000000000000000000003 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "wrapper.application";
-			path = "SolveGrid.app";
+			path = "NeetHub.app";
 			sourceTree = "BUILT_PRODUCTS_DIR";
 		};
 		000000000000000000000004 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "wrapper.app-extension";
-			path = "SolveWidget.appex";
+			path = "NeetHubWidget.appex";
 			sourceTree = "BUILT_PRODUCTS_DIR";
 		};
 		000000000000000000000005 = {
@@ -69,7 +69,7 @@
 		000000000000000000000007 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
-			path = "App/SolveGridApp.swift";
+			path = "App/NeetHubApp.swift";
 			sourceTree = "<group>";
 		};
 		000000000000000000000008 = {
@@ -87,7 +87,7 @@
 		00000000000000000000000A = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "text.plist.entitlements";
-			path = "App/SolveGrid.entitlements";
+			path = "App/NeetHub.entitlements";
 			sourceTree = "<group>";
 		};
 		00000000000000000000000B = {
@@ -99,7 +99,7 @@
 		00000000000000000000000C = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
-			path = "Widget/SolveWidget.swift";
+			path = "Widget/NeetHubWidget.swift";
 			sourceTree = "<group>";
 		};
 		00000000000000000000000D = {
@@ -111,7 +111,7 @@
 		00000000000000000000000E = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "text.plist.entitlements";
-			path = "Widget/SolveGrid.entitlements";
+			path = "Widget/NeetHub.entitlements";
 			sourceTree = "<group>";
 		};
 		00000000000000000000000F = {
@@ -159,7 +159,7 @@
 		000000000000000000000016 = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
-			path = "Tests/SolveGridTests.swift";
+			path = "Tests/NeetHubTests.swift";
 			sourceTree = "<group>";
 		};
 		000000000000000000000017 = {
@@ -176,7 +176,7 @@
 		};
 		000000000000000000000019 = {
 			isa = "PBXGroup";
-			name = "SolveGrid";
+			name = "NeetHub";
 			children = ("00000000000000000000000B","00000000000000000000000F","000000000000000000000012","000000000000000000000015","000000000000000000000017","000000000000000000000001","000000000000000000000018",);
 			sourceTree = "<group>";
 		};
@@ -222,7 +222,7 @@
 			isa = "XCBuildConfiguration";
 			name = "Debug";
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = "Widget/SolveGrid.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "Widget/NeetHub.entitlements";
 				CODE_SIGN_STYLE = "Automatic";
 				INFOPLIST_FILE = "Widget/Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_BUNDLE_ID).widget";
@@ -237,7 +237,7 @@
 			isa = "XCBuildConfiguration";
 			name = "Release";
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = "Widget/SolveGrid.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "Widget/NeetHub.entitlements";
 				CODE_SIGN_STYLE = "Automatic";
 				INFOPLIST_FILE = "Widget/Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_BUNDLE_ID).widget";
@@ -260,8 +260,8 @@
 			buildPhases = ("00000000000000000000001F","000000000000000000000020","000000000000000000000021",);
 			buildRules = ();
 			dependencies = ();
-			name = "SolveWidget";
-			productName = "SolveWidget";
+			name = "NeetHubWidget";
+			productName = "NeetHubWidget";
 			productReference = "000000000000000000000004";
 			productType = "com.apple.product-type.app-extension";
 		};
@@ -270,7 +270,7 @@
 			containerPortal = "000000000000000000000002";
 			proxyType = 1;
 			remoteGlobalIDString = "000000000000000000000025";
-			remoteInfo = "SolveWidget";
+			remoteInfo = "NeetHubWidget";
 		};
 		000000000000000000000027 = {
 			isa = "PBXTargetDependency";
@@ -347,7 +347,7 @@
 			isa = "XCBuildConfiguration";
 			name = "Debug";
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = "App/SolveGrid.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "App/NeetHub.entitlements";
 				CODE_SIGN_STYLE = "Automatic";
 				INFOPLIST_FILE = "App/Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_BUNDLE_ID)";
@@ -362,7 +362,7 @@
 			isa = "XCBuildConfiguration";
 			name = "Release";
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = "App/SolveGrid.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "App/NeetHub.entitlements";
 				CODE_SIGN_STYLE = "Automatic";
 				INFOPLIST_FILE = "App/Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BASE_BUNDLE_ID)";
@@ -385,8 +385,8 @@
 			buildPhases = ("00000000000000000000002F","000000000000000000000030","000000000000000000000032","000000000000000000000034",);
 			buildRules = ();
 			dependencies = ("000000000000000000000027",);
-			name = "SolveGrid";
-			productName = "SolveGrid";
+			name = "NeetHub";
+			productName = "NeetHub";
 			productReference = "000000000000000000000003";
 			productType = "com.apple.product-type.application";
 		};

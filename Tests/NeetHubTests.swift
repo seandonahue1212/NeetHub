@@ -1,7 +1,7 @@
 import XCTest
-@testable import SolveGridCore
+@testable import NeetHubCore
 
-final class SolveGridTests: XCTestCase {
+final class NeetHubTests: XCTestCase {
     var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "America/New_York")!

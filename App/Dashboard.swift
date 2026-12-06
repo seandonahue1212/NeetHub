@@ -40,10 +40,10 @@ struct Dashboard: View {
                             else { Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } } }
                         }
                         Button("Add the Home Screen widget", systemImage: "plus.square.on.square") { help = true }
-                            .alert("Add SolveGrid", isPresented: $help) {
+                            .alert("Add NeetHub", isPresented: $help) {
                                 Button("Done", role: .cancel) {}
                             } message: {
-                                Text("Touch and hold an empty area on your Home Screen. Tap Edit, then Add Widget (or tap +). Search for SolveGrid, choose a size and tap Add Widget.")
+                                Text("Touch and hold an empty area on your Home Screen. Tap Edit, then Add Widget (or tap +). Search for NeetHub, choose a size and tap Add Widget.")
                             }
                     }
                 }

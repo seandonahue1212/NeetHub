@@ -59,7 +59,7 @@ struct WidgetContent: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Mark().frame(width: 32)
-                    Text("SolveGrid").font(.headline)
+                    Text("NeetHub").font(.headline)
                     Text(entry.stale ? "Open the app to retry sync." : "Open the app to connect GitHub.")
                         .font(.caption)
                 }.foregroundStyle(.white).padding(margins)
@@ -71,24 +71,25 @@ struct WidgetContent: View {
 }
 
 @main
-struct SolveWidget: Widget {
+struct NeetHubWidget: Widget {
     var body: some WidgetConfiguration {
+        // Stable kind keeps installed widgets in place across app renames.
         StaticConfiguration(kind: "SolveGrid.Activity", provider: Provider()) { WidgetContent(entry: $0) }
             .contentMarginsDisabled()
-            .configurationDisplayName("NeetCode activity")
+            .configurationDisplayName("NeetHub")
             .description("See seven weeks of daily solves or a 30-day summary with your streak.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
 #Preview(as: .systemSmall) {
-    SolveWidget()
+    NeetHubWidget()
 } timeline: {
     Entry(date: .now, month: .sample())
 }
 
 #Preview(as: .systemMedium) {
-    SolveWidget()
+    NeetHubWidget()
 } timeline: {
     Entry(date: .now, month: .sample())
     Entry(date: .now, month: nil)

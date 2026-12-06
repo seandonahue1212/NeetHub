@@ -74,7 +74,7 @@ struct GitHub {
                 ]
                 var request = URLRequest(url: url.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 18)
                 request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                request.setValue("SolveGrid-iOS", forHTTPHeaderField: "User-Agent")
+                request.setValue("NeetHub-iOS", forHTTPHeaderField: "User-Agent")
                 if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
                 let (data, response) = try await transport(request)
                 guard let http = response as? HTTPURLResponse else { throw SyncError.service }

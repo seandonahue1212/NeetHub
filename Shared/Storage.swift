@@ -29,6 +29,7 @@ enum Storage {
 
     private static func query(_ account: Connection) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
+         // Preserve previously saved GitHub credentials across app renames.
          kSecAttrService as String: "SolveGrid.GitHub",
          kSecAttrAccount as String: account.id.uuidString,
          kSecAttrAccessGroup as String: group]

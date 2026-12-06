@@ -29,7 +29,13 @@ Both screenshots show the built-in sample data. NeetHub reads the default branch
 3. For a public repository, leave the token blank. For a private repository, create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for only that repository. Grant **Contents → Read-only**. Paste it into the app and tap **Connect and sync**. Never put a token in the project.
 4. Long-press the Home Screen, tap **Edit → Add Widget** (or **+**), search for **NeetHub**, choose a size and tap **Add Widget**.
 
-Pull down in the app to refresh. The widget requests updates about every 30 minutes and has a midnight rollover. iOS schedules the actual refreshes. On a network error, the last successful result stays available. Tap the gear to replace an expired token or disconnect.
+## Refresh timing
+
+- Tap the widget’s heatmap to check GitHub in place. Once NeetCode has committed the solution, the widget can display it on the next successful check. Repeated taps within three seconds of a successful sync reuse that result.
+- Open NeetHub to sync if the last result is at least 15 seconds old, or pull down to force a refresh.
+- The widget requests a check after 15 minutes, or 5 minutes if it has seen a solve from the past hour. The first solve of a session needs to reach the device before the faster schedule kicks in. The calendar rolls over at local midnight.
+- [WidgetKit](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date/) controls actual background timing. Requests can be delayed. More frequent checks use more battery, data and [GitHub API quota](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). NeetHub has no push server.
+- If an automatic check fails, the widget keeps the last successful result and requests a retry after 30 minutes. Tap the gear in NeetHub to replace an expired token or disconnect.
 
 ## How counting works
 

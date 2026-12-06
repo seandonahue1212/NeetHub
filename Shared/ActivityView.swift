@@ -88,7 +88,6 @@ struct ContributionGrid: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))
             .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
         }
-        .padding(16)
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("NeetCode. \(month.contributionDays.reduce(0) { $0 + $1.count }) solves in \(month.contributionDays.count) days. \(month.today.count) today. \(stale ? "Sync failed." : "")")

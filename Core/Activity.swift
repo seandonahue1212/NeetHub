@@ -22,6 +22,28 @@ struct History: Codable {
     let ignoredImports: Bool
 }
 
+/// WidgetKit treats these as the earliest requested reload times.
+enum RefreshPolicy {
+    static let foregroundCooldown: TimeInterval = 15
+    static let widgetCooldown: TimeInterval = 60
+    static let retryDelay: TimeInterval = 30 * 60
+
+    static func delay(for history: History?, now: Date, failed: Bool) -> TimeInterval {
+        guard !failed, let history else { return retryDelay }
+        let recent = history.solves.contains { solve in
+            let age = now.timeIntervalSince(solve.date)
+            return age >= 0 && age < 60 * 60
+        }
+        return recent ? 5 * 60 : 15 * 60
+    }
+
+    static func needsSync(_ history: History?, at now: Date, after interval: TimeInterval) -> Bool {
+        guard let history else { return true }
+        let age = now.timeIntervalSince(history.synced)
+        return age < 0 || age >= interval
+    }
+}
+
 struct Day: Identifiable {
     let date: Date
     var id: Date { date }

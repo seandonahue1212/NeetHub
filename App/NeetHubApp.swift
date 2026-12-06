@@ -67,11 +67,21 @@ struct RootView: View {
             await connectOnFirstLaunch()
             now = .now
             history = connection.flatMap(Storage.history)
-            if (history?.synced.timeIntervalSinceNow ?? -600) < -300 { await refresh() }
+            if RefreshPolicy.needsSync(history, at: now, after: RefreshPolicy.foregroundCooldown) {
+                await refresh()
+            }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
                 now = .now
-                if (history?.synced.timeIntervalSinceNow ?? -1801) < -1800 && error == nil { await refresh() }
+                if let connection, let latest = Storage.history(connection),
+                   latest.synced > (history?.synced ?? .distantPast) {
+                    history = latest
+                    error = nil
+                }
+                let delay = RefreshPolicy.delay(for: history, now: now, failed: error != nil)
+                if error == nil && RefreshPolicy.needsSync(history, at: now, after: delay) {
+                    await refresh()
+                }
             }
         }
     }

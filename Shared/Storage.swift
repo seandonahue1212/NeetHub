@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import Security
 
@@ -84,5 +85,21 @@ enum Storage {
         if let cached = history(account), cached.synced > result.synced { return cached }
         try write(result, file: account.id.uuidString)
         return result
+    }
+}
+
+// WidgetKit reloads the tapped widget after perform() returns. Finish the write first,
+// so the timeline provider can render the fresh cache without a second GitHub call.
+struct RefreshNeetHubIntent: AppIntent {
+    static var title: LocalizedStringResource = "Refresh NeetHub"
+    static var isDiscoverable: Bool { false }
+    static var openAppWhenRun: Bool { false }
+
+    func perform() async throws -> some IntentResult {
+        guard let account = Storage.connection else { return .result() }
+        if RefreshPolicy.needsSync(Storage.history(account), at: .now, after: 3) {
+            _ = try await Storage.refresh(account)
+        }
+        return .result()
     }
 }

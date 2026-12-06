@@ -25,7 +25,7 @@ struct Provider: TimelineProvider {
             }
             var cache = Storage.history(account)
             var stale = false
-            if cache == nil || (cache?.synced.timeIntervalSinceNow ?? 0) < -300 {
+            if RefreshPolicy.needsSync(cache, at: .now, after: RefreshPolicy.widgetCooldown) {
                 do { cache = try await Storage.refresh(account) } catch { stale = true }
             }
             guard Storage.connection == account else {
@@ -37,7 +37,8 @@ struct Provider: TimelineProvider {
             let entries = [now, midnight].map { date in
                 Entry(date: date, month: cache.map { Month($0.solves, now: date) }, stale: stale)
             }
-            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(1800))))
+            let delay = RefreshPolicy.delay(for: cache, now: now, failed: stale)
+            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(delay))))
         }
     }
 }
@@ -51,11 +52,19 @@ struct WidgetContent: View {
     var body: some View {
         Group {
             if let month = entry.month {
-                if family == .systemSmall {
-                    ContributionGrid(month: month, tinted: renderingMode != .fullColor, stale: entry.stale)
-                } else {
-                    WidgetFace(month: month, stale: entry.stale).padding(margins)
+                Button(intent: RefreshNeetHubIntent()) {
+                    Group {
+                        if family == .systemSmall {
+                            ContributionGrid(month: month, tinted: renderingMode != .fullColor, stale: entry.stale)
+                        } else {
+                            WidgetFace(month: month, stale: entry.stale)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Refreshes your NeetCode activity from GitHub.")
+                .padding(family == .systemSmall ? EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16) : margins)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Mark().frame(width: 32)
@@ -77,7 +86,7 @@ struct NeetHubWidget: Widget {
         StaticConfiguration(kind: "SolveGrid.Activity", provider: Provider()) { WidgetContent(entry: $0) }
             .contentMarginsDisabled()
             .configurationDisplayName("NeetHub")
-            .description("See seven weeks of daily solves or a 30-day summary with your streak.")
+            .description("Tap the heatmap to check GitHub for new solves without opening NeetHub.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

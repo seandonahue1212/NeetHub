@@ -9,6 +9,34 @@ final class NeetHubTests: XCTestCase {
     }
     func date(_ value: String) -> Date { ISO8601DateFormatter().date(from: value)! }
     let repo = try! Repository("owner/solutions")
+    func testWidgetRefreshCadence() {
+        let now = date("2026-12-06T17:00:00Z")
+        func delay(_ ages: [TimeInterval], failed: Bool = false) -> TimeInterval {
+            let solves = ages.map { Solve("binary-search", now.addingTimeInterval(-$0)) }
+            let cache = History(solves: solves, synced: now, ignoredImports: false)
+            return RefreshPolicy.delay(for: cache, now: now, failed: failed)
+        }
+        XCTAssertEqual(delay([]), 900)
+        XCTAssertEqual(delay([0]), 300)
+        XCTAssertEqual(delay([7200, 3599]), 300)
+        XCTAssertEqual(delay([3600]), 900)
+        XCTAssertEqual(delay([-10]), 900)
+        XCTAssertEqual(delay([30], failed: true), 1800)
+        XCTAssertEqual(RefreshPolicy.delay(for: nil, now: now, failed: true), 1800)
+    }
+
+    func testWidgetReusesCacheAfterTapAndForegroundChecksSooner() {
+        let now = date("2026-12-06T17:00:00Z")
+        let cache = History(solves: [], synced: now, ignoredImports: false)
+        XCTAssertTrue(RefreshPolicy.needsSync(nil, at: now, after: 60))
+        XCTAssertFalse(RefreshPolicy.needsSync(cache, at: now.addingTimeInterval(2), after: 3))
+        XCTAssertTrue(RefreshPolicy.needsSync(cache, at: now.addingTimeInterval(3), after: 3))
+        XCTAssertFalse(RefreshPolicy.needsSync(cache, at: now.addingTimeInterval(15), after: RefreshPolicy.widgetCooldown))
+        XCTAssertTrue(RefreshPolicy.needsSync(cache, at: now.addingTimeInterval(15), after: RefreshPolicy.foregroundCooldown))
+        XCTAssertTrue(RefreshPolicy.needsSync(cache, at: now.addingTimeInterval(60), after: RefreshPolicy.widgetCooldown))
+        XCTAssertTrue(RefreshPolicy.needsSync(cache, at: now.addingTimeInterval(-1), after: 60))
+    }
+
     func testParsing() throws {
         let now = Date.now
         XCTAssertEqual(Solve(message: "Add: meeting-schedule-ii - submission-20", date: now)?.slug, "meeting-schedule-ii")

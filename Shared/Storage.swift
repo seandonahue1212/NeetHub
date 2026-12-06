@@ -122,7 +122,7 @@ enum Storage {
         try Task.checkCancellation()
         guard connection == expected else { throw ActivityReport.Failure.differentAccount }
         try connect(repo, token: secret, history: history,
-                    acceptedSince: report.repository == nil ? nil : report.start, report: report)
+                    acceptedSince: report.repository == nil ? nil : (expected?.acceptedSince ?? report.start), report: report)
     }
 
     static func connect(_ repo: Repository, token: String?, history: History,

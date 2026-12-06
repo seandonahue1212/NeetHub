@@ -136,8 +136,8 @@ struct ActivityReport {
         case incomplete, filter, differentAccount
         var errorDescription: String? {
             switch self {
-            case .incomplete: return "Couldn’t verify every activity date. Keep Safari open, check your NeetCode sign-in and share the page again. Your saved history is unchanged."
-            case .filter: return "On NeetCode’s GitHub page, connect your account and enable Auto-commit on submission with Accepted Only. Wait for the repository link to appear, then share again."
+            case .incomplete: return "Couldn’t verify every activity date. Check your NeetCode sign-in and try again. Your saved history is unchanged."
+            case .filter: return "On NeetCode’s GitHub page, connect your account and enable Auto-commit on submission with Accepted Only. Wait for your repository link to appear, then try again."
             case .differentAccount: return "This repository doesn’t match NeetHub. Switch to the matching NeetCode account before importing."
             }
         }

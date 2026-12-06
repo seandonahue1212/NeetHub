@@ -5,6 +5,7 @@ import WidgetKit
 struct HistoryHub: View {
     let account: Connection
     let firstRun: Bool
+    let signIn: () -> Void
     let changed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var records: [HistoricalSolve] = []
@@ -13,7 +14,7 @@ struct HistoryHub: View {
     @State private var remove: HistoricalSolve?
     @State private var error: String?
     @Environment(\.scenePhase) private var phase
-    enum Route: Hashable { case safari, manual, paste, archive, widget }
+    enum Route: Hashable { case manual, paste, archive, widget }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -32,7 +33,10 @@ struct HistoryHub: View {
                 }.listRowBackground(Color.clear).listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                 if let message { Section { Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.tint) } }
                 Section {
-                    option(.safari, "Import all from NeetCode", "One scan of your accepted history", "arrow.down.circle")
+                    Button(action: signIn) {
+                        Label("Import all from NeetCode", systemImage: "arrow.down.circle")
+                            .font(.headline).padding(.vertical, 6)
+                    }
                     option(.manual, "Add by date", "Use a problem link and a calendar day", "calendar.badge.plus")
                     option(.paste, "Import a list", "Paste rows or choose a text file", "doc.on.clipboard")
                 } footer: {
@@ -53,7 +57,6 @@ struct HistoryHub: View {
             } }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .safari: SafariGuide(localOnly: account.localOnly)
                 case .manual: HistoryEntry(account: account, manual: true, complete: added)
                 case .paste: HistoryEntry(account: account, manual: false, complete: added)
                 case .archive: archive

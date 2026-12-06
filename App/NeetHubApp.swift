@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var settings = false
     @State private var guide = false
     @State private var manualSetup = false
+    @State private var importAfterHistory = false
     @State private var completed = false
     @State private var historyOpen = false
     @State private var onboarding = false
@@ -67,16 +68,14 @@ struct RootView: View {
                 }
             }
             .sheet(isPresented: $guide, onDismiss: {
+                connection = Storage.connection
+                history = connection.flatMap(Storage.history)
+                now = .now
                 if manualSetup { manualSetup = false; settings = true }
             }) {
-                NavigationStack {
-                    SafariGuide()
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("Close") { guide = false } }
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Manual setup") { guide = false; manualSetup = true }
-                            }
-                        }
+                NeetCodeImport(account: connection) {
+                    manualSetup = true
+                    guide = false
                 }
             }
             .alert("History imported", isPresented: $completed) {
@@ -86,9 +85,14 @@ struct RootView: View {
                      ? "New accepted solves will sync from GitHub. To add the widget, touch and hold the Home Screen, tap Edit, then Add Widget and search for NeetHub."
                      : "Your accepted solves are saved on this iPhone.")
             }
-            .sheet(isPresented: $historyOpen) {
+            .sheet(isPresented: $historyOpen, onDismiss: {
+                if importAfterHistory { importAfterHistory = false; guide = true }
+            }) {
                 if let connection {
-                    HistoryHub(account: connection, firstRun: onboarding) {
+                    HistoryHub(account: connection, firstRun: onboarding, signIn: {
+                        importAfterHistory = true
+                        historyOpen = false
+                    }) {
                         history = Storage.history(connection)
                         now = .now
                     }
@@ -117,7 +121,7 @@ struct RootView: View {
         .task(id: phase) {
             guard phase == .active else { return }
             // The Safari extension can finish setup while NeetHub is suspended.
-            if let latest = Storage.connection, latest != connection {
+            if !guide, let latest = Storage.connection, latest != connection {
                 completed = latest.lastBackfill != nil && latest.lastBackfill != connection?.lastBackfill
                 connection = latest
                 settings = false
@@ -225,7 +229,7 @@ struct Welcome: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Your NeetCode\nactivity at a glance")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                        Text("Track up to 16 weeks of accepted solves. Sync with GitHub or keep your history on this iPhone.")
+                        Text("Sign in to import your accepted solves automatically. Keep your widget current with GitHub sync.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(spacing: 10) {
@@ -238,7 +242,7 @@ struct Welcome: View {
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
                         Button(action: connect) {
-                            Text("Connect NeetCode").frame(maxWidth: .infinity)
+                            Text("Sign in to NeetCode").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent).controlSize(.large).fontWeight(.semibold)
                         Button("Start without GitHub", action: local).frame(maxWidth: .infinity, minHeight: 44)
                             .buttonStyle(.bordered).controlSize(.large)

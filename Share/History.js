@@ -71,7 +71,7 @@ const NeetHubActivity = (() => {
         requireValue(results.length === expected, "incomplete");
         return results;
     }
-    async function activity(frame, origin) {
+    async function activity(frame, origin, progress = () => {}) {
         const doc = frame.contentDocument;
         const win = frame.contentWindow;
         const root = requireValue(doc.querySelector("app-activity"));
@@ -96,6 +96,7 @@ const NeetHubActivity = (() => {
         requireValue(days.length && text(days[0]) === "Today", "incomplete");
         const seen = new Set(), submissions = [];
         for (const [index, item] of days.entries()) {
+            progress(index + 1, days.length);
             if (index) {
                 await pause(240);
                 item.click();
@@ -134,9 +135,24 @@ const NeetHubActivity = (() => {
         }
         return { days: seen.size, submissions };
     }
-    async function scan(page) {
+    // NeetCode redirects /profile/github to the signed-in user's edit page.
+    const settingsPage = page => /^\/(?:profile\/(?:github|edit)|user\/[^/]+\/edit)\/?$/.test(page.pathname);
+
+    function accountState(doc, page) {
+        if (!["https://neetcode.io", "https://www.neetcode.io"].includes(page.origin)) return "loading";
+        const signedIn = doc.querySelector('app-sign-in .profile-pic-container, app-sign-in [aria-label="Account menu"]');
+        if (!signedIn) return doc.querySelector("app-sign-in button.signin-link") ? "login" : "loading";
+        if (!settingsPage(page)) return "signedIn";
+        const section = doc.querySelector("app-github-integration");
+        if (!section || section.querySelector(".loading-state")) return "loading";
+        try { return "ready:" + settings(doc); } catch (_) {}
+        if (section.querySelector(".commit-toggle-row") ||
+            [...section.querySelectorAll("button")].some(el => text(el) === "Connect GitHub Account")) return "local";
+        return "loading";
+    }
+
+    async function scan(page, sync = settingsPage(page), progress) {
         const start = new Date();
-        const sync = /^\/profile\/github\/?$/.test(page.pathname);
         const repo = sync ? settings(document) : "";
         const frame = document.createElement("iframe");
         frame.setAttribute("aria-hidden","true");
@@ -145,12 +161,12 @@ const NeetHubActivity = (() => {
         document.body.appendChild(frame);
         try {
             await until(() => frame.contentDocument?.querySelector("app-activity .date-selector button.dropdown-item"));
-            const report = await activity(frame, page.origin);
+            const report = await activity(frame, page.origin, progress);
             if (sync) requireValue(settings(document) === repo, "filter");
             return { kind:"activity", repo, start:start.toISOString(), ...report };
         } finally { frame.remove(); }
     }
-    return { scan, settings, instant, readRows, activity };
+    return { scan, settings, settingsPage, accountState, instant, readRows, activity };
 })();
 
 // Safari runs this only when the user chooses NeetHub in the share sheet.
@@ -162,7 +178,7 @@ var ExtensionPreprocessingJS = {
             const page = new URL(document.location.href);
             const path = page.pathname.match(/^\/problems\/([a-zA-Z0-9_-]+)\/history\/?$/);
             if (!["https://neetcode.io", "https://www.neetcode.io"].includes(page.origin)) return finish();
-            if (/^\/(profile\/github|activity\/\d{4}-\d{2}-\d{2})\/?$/.test(page.pathname)) {
+            if (NeetHubActivity.settingsPage(page) || /^\/activity\/\d{4}-\d{2}-\d{2}\/?$/.test(page.pathname)) {
                 return NeetHubActivity.scan(page).then(result => args.completionFunction(result),
                     error => args.completionFunction({ kind: "error", reason: error.message || "incomplete" }));
             }

@@ -3,8 +3,8 @@
 An iPhone app and Home Screen widget for NeetCode practice. The GitHub-style heatmap covers seven weeks on the small widget and 16 weeks on the medium widget. The app shows 30 days of activity and your streak. Tap any day in the app to see its problems. Built with SwiftUI and WidgetKit for iOS 17 or later.
 
 <p>
-  <img src="Screenshots/Connect.png" width="265" alt="One-time setup with Safari">
-  <img src="Screenshots/History.png" width="265" alt="Optional import and widget setup">
+  <img src="Screenshots/Welcome.png" width="265" alt="NeetHub welcome screen">
+  <img src="Screenshots/Connect.png" width="265" alt="NeetCode sign-in inside NeetHub">
   <img src="Screenshots/Activity.png" width="265" alt="Interactive calendar with selected problems">
 </p>
 
@@ -12,23 +12,23 @@ The screenshots use sample data. NeetHub works offline with manual imports. Opti
 
 ## One-time setup
 
-1. Choose **Connect NeetCode**. Open [NeetCode’s GitHub settings](https://neetcode.io/profile/github) in iPhone Safari and sign in if needed.
-2. If you haven’t connected GitHub, connect it on NeetCode. Under **Commit Settings**, turn on **Auto-commit on submission** and select **Accepted Only**. This publishes new solution code to NeetCode’s public GitHub repository. Skip **Sync All Now**.
-3. From that settings page, tap **Share → NeetHub**. Look under **More** if needed. Leave the sheet open while NeetHub checks your dates. Confirm the summary with **Finish setup** or **Import history**.
+1. Tap **Sign in to NeetCode**. Already using NeetHub? Open **Add past solves → Import all from NeetCode**.
+2. Choose **GitHub** if that’s how you usually sign in to NeetCode. Finish sign-in and keep NeetHub open. It automatically checks the dates in Daily Activity, saves accepted solves on this iPhone and refreshes the widget. No Safari share or separate import confirmation is needed.
+3. If NeetCode already has **Auto-commit on submission** and **Accepted Only** enabled, NeetHub detects the repository. Otherwise you can keep the history private or choose **Set up future sync**. Enabling this on NeetCode publishes future solution code to a public GitHub repository. Skip **Sync All Now**.
 4. Touch and hold the Home Screen, tap **Edit → Add Widget** (or **+**), search for **NeetHub**, and choose a size.
 
-One share covers the dates in NeetCode’s Daily Activity menu. You don’t need to type a GitHub username, create a token for a public repo or share individual submissions. New solves sync automatically while the integration stays enabled. Existing users can start from **Add past solves → Import all from NeetCode**.
+**Use Google to sign in?** [Google restricts embedded sign-in](https://developers.google.com/identity/protocols/oauth2/policies). Choose **I use Google** for the one-time Safari fallback. Sign in, follow the instructions on the setup screen, then tap **Share → NeetHub** and confirm once. Use the same account you practice with.
 
 ### How the scan works
 
-The Safari extension checks the standard repository link and the auto-commit filter. It opens Daily Activity in the same signed-in NeetCode page and reads each listed date, loading extra pages of dates and submissions as needed. It verifies the accepted count for each day, resolves the problem ID from the row’s history link and converts UTC times (minute precision) into local days. It keeps the earliest accepted time for each problem per day. Repeating a scan updates matching records and preserves other imports.
+NeetHub reads each date listed in NeetCode’s Daily Activity menu, loading extra pages of dates and submissions as needed. It checks each day’s accepted count, resolves the problem ID from the row’s history link and converts UTC times (minute precision) into local days. It keeps the earliest accepted time for each problem per day. Repeating a scan updates matching records and preserves other imports.
 
-The scan relies on the website’s current layout. Keep Safari open. If a date fails or a count doesn’t match, nothing is saved. Reload and try again. If the site lists only today, check the summary before saving. Missing or deleted history cannot be reconstructed. GitHub bulk commits can group many submissions under one date, and NeetCode’s profile heatmap includes failed attempts.
+The scan depends on the website’s layout. If a listed date fails or a count doesn’t match, nothing is saved. Try again after checking your connection. If the site lists only today, the summary says so. Missing or deleted history cannot be reconstructed. GitHub bulk commits can group many submissions under one date, and NeetCode’s profile heatmap includes failed attempts.
 
 ### Other setup options
 
-- **Start without GitHub** for private tracking. Choose **Import all from NeetCode** to share the Daily Activity page in Safari once. On-device tracking has no automatic source for future submissions. You can connect GitHub later.
-- **Manual setup** accepts a username or repository URL. For a private repo, use a [fine-grained token](https://github.com/settings/personal-access-tokens/new) limited to that repository with **Contents → Read-only**. Confirm the filter and choose when it took effect.
+- **Start without GitHub** for private tracking. Choose **Import all from NeetCode** to sign in and import your history on this device. You can connect GitHub later for automatic updates.
+- From the sign-in screen, open **More options → Manual setup** to enter a username or repository URL. For a private repo, use a [fine-grained token](https://github.com/settings/personal-access-tokens/new) limited to that repository with **Contents → Read-only**. Confirm the filter and choose when it took effect.
 - **Explore sample data** to try the calendar without an account. Sample data stays out of your history and widget.
 
 ## Add past solves
@@ -75,11 +75,13 @@ Saving imports requests a widget reload. On-device tracking rolls over at local 
 - The app uses Monday-first weeks and includes today plus the preceding 29 local calendar days.
 - A commit such as `Add: binary-search - submission-2` counts once per problem per day, using its author timestamp in your current time zone. Solving the same problem on another day counts again.
 - A streak can exceed 30 days. Yesterday’s streak remains active until the end of today.
-- GitHub commit messages omit the verdict. Automatic setup verifies the **Accepted Only** setting and counts GitHub commits from the start of the scan. Manual setup uses your confirmed cutoff. Keep that filter enabled and reserve the repository for automatic accepted submissions. NeetHub cannot detect changes to NeetCode settings or independently verify each commit. If you switch to all attempts, turn off the confirmation in NeetHub and tap **Pause GitHub counting**. This hides GitHub activity while preserving confirmed imports.
+- GitHub commit messages omit the verdict. Automatic setup verifies the **Accepted Only** setting and counts GitHub commits from the start of the scan or an earlier confirmed cutoff for that same repository. Manual setup uses your confirmed cutoff. Keep that filter enabled and reserve the repository for automatic accepted submissions. NeetHub cannot detect changes to NeetCode settings or independently verify each commit. If you switch to all attempts, turn off the confirmation in NeetHub and tap **Pause GitHub counting**. This hides GitHub activity while preserving confirmed imports.
 - Bulk imports are ignored because one commit can represent many dates. Use **Add past solves** to restore the original dates.
 - GitHub’s commits API is paginated. NeetHub fetches earlier windows when necessary to calculate the streak. A 50-request limit per sync protects against unusually large histories.
 
 ## Privacy
+
+The in-app browser uses a temporary WebKit session. NeetCode and GitHub handle authentication. NeetHub checks the NeetCode page for sign-in status, sync settings and accepted activity. The importer doesn’t read passwords, cookies, tokens or solution code. Closing the import screen ends the session.
 
 GitHub requests go directly from your device to the [commits API](https://docs.github.com/en/rest/commits/commits#list-commits). The app, widget and Share extension share a local cache of problem IDs, dates and repository settings. The Safari extension passes the standard repository name, scan time, date count, and accepted problem IDs and times to NeetHub. It never reads cookies, passwords, session tokens or solution code. The backfill never writes to GitHub. Private-repository tokens are stored in the shared device-only Keychain. **Disconnecting removes the local connection, token, cache and imported solves.** It leaves your GitHub repository unchanged. Revoke a token separately in GitHub settings.
 
@@ -87,6 +89,6 @@ GitHub requests go directly from your device to the [commits API](https://docs.g
 
 For a hands-free first launch, set the Xcode scheme environment variable `NEETHUB_PUBLIC_REPOSITORY` to `owner/name` for one run. The app checks public access before saving. GitHub counting stays paused until confirmed in the app. For a repository known to sync accepted submissions only, you can also supply `NEETHUB_ACCEPTED_SINCE` with an ISO 8601 start time, including a time zone. This can confirm a matching, unconfirmed connection. Remove both variables after setup. Use the in-app form for private repositories.
 
-Run `swift test` in this directory on macOS to test the shared Swift logic. Tests use local fixtures and require no GitHub account. Run `node --test ShareTests/History.test.cjs` for Safari extraction fixtures. To check the scan in an isolated WebKit world on macOS, run `swiftc -parse-as-library ShareTests/WebKitCheck.swift -o /tmp/NeetHubWebCheck && /tmp/NeetHubWebCheck` from the project directory. This test uses an offline page with fictional submissions. Use the NeetHub scheme’s Test action on a fresh iPhone simulator to exercise onboarding, import review and persistence. The UI test skips existing configurations and physical devices.
+Run `swift test` in this directory on macOS to test the shared Swift logic. Tests use local fixtures and require no GitHub account. Run `node --test ShareTests/History.test.cjs` for the shared in-app and Safari extraction fixtures. To check the scan in an isolated WebKit world on macOS, run `swiftc -parse-as-library ShareTests/WebKitCheck.swift -o /tmp/NeetHubWebCheck && /tmp/NeetHubWebCheck` from the project directory. This test uses an offline page with fictional submissions. Use the NeetHub scheme’s Test action on a fresh iPhone simulator to exercise onboarding, import review and persistence. The UI test skips existing configurations and physical devices.
 
 NeetHub is an independent project and is unaffiliated with NeetCode or GitHub.

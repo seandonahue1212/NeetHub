@@ -145,3 +145,28 @@ test('an inconsistent count or an error late in the scan fails the entire import
     await assert.rejects(timeline({mismatch:true}), /incomplete/);
     await assert.rejects(timeline({broken:true}), /incomplete/);
 });
+
+test('recognizes signed-in account redirects and waits for the integration to load', () => {
+    const scan = scanner();
+    const page = new URL('https://neetcode.io/user/example/edit#github-integration');
+    const keys = new Map();
+    const doc = { querySelector: key => keys.get(key), querySelectorAll: () => [] };
+    assert.equal(scan.accountState(doc, page), 'loading');
+    keys.set('app-sign-in button.signin-link', {});
+    assert.equal(scan.accountState(doc, page), 'login');
+    keys.set('app-sign-in .profile-pic-container, app-sign-in [aria-label="Account menu"]', {});
+    assert.equal(scan.accountState(doc, page), 'loading');
+    assert.equal(scan.accountState(doc, new URL('https://neetcode.io/')), 'signedIn');
+    assert.equal(scan.accountState(doc, new URL('https://github.com/')), 'loading');
+    keys.set('app-github-integration', {querySelector: () => null,
+        querySelectorAll: () => [{textContent: ' Connect GitHub Account '}]});
+    assert.equal(scan.accountState(doc, page), 'local');
+    keys.set('.commit-toggle-row input.toggle-input', {checked: true});
+    keys.set('.commit-toggle-row .commit-filter-hint', {textContent: 'Only accepted submissions will be committed'});
+    keys.set('.commit-status-filter .dropdown-trigger', {textContent: 'Accepted Only'});
+    doc.querySelectorAll = () => [{href:'https://github.com/example/neetcode-submissions'}];
+    assert.equal(scan.accountState(doc, page), 'ready:example/neetcode-submissions');
+    keys.get('.commit-toggle-row input.toggle-input').disabled = true;
+    assert.equal(scan.accountState(doc, page), 'local');
+    assert.equal(scan.settingsPage(new URL('https://neetcode.io/user/example/')), false);
+});

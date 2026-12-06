@@ -1,0 +1,125 @@
+import SwiftUI
+import WidgetKit
+
+@main
+struct SolveGridApp: App {
+    var body: some Scene { WindowGroup { RootView() } }
+}
+
+struct RootView: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var connection = Storage.connection
+    @State private var history: History?
+    @State private var settings = false
+    #if DEBUG
+    @State private var demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    #else
+    @State private var demo = false
+    #endif
+    @State private var busy = false
+    @State private var error: String?
+    @State private var now = Date.now
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if demo || connection != nil {
+                    Dashboard(month: demo ? .sample(now: now) : Month(history?.solves ?? [], now: now),
+                              history: history, demo: demo, error: error, busy: busy,
+                              configure: { settings = true }, refresh: { await refresh() })
+                        .toolbar {
+                            if demo {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Exit demo") { demo = false }
+                                }
+                            }
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Repository settings", systemImage: "gearshape") { settings = true }
+                            }
+                        }
+                        .navigationTitle(demo ? "Sample data" : "SolveGrid")
+                        .navigationBarTitleDisplayMode(.inline)
+                } else {
+                    Welcome(connect: { settings = true }, preview: { demo = true })
+                }
+            }
+            .sheet(isPresented: $settings) {
+                Setup(account: connection) {
+                    demo = false
+                    error = nil
+                    connection = Storage.connection
+                    history = connection.flatMap(Storage.history)
+                    now = .now
+                    WidgetCenter.shared.reloadAllTimelines()
+                    settings = false
+                }
+            }
+        }
+        .tint(Color.accentColor)
+        .task(id: phase) {
+            guard phase == .active else { return }
+            now = .now
+            history = connection.flatMap(Storage.history)
+            if (history?.synced.timeIntervalSinceNow ?? -600) < -300 { await refresh() }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(60)) } catch { break }
+                now = .now
+                if (history?.synced.timeIntervalSinceNow ?? -1801) < -1800 && error == nil { await refresh() }
+            }
+        }
+    }
+
+    @MainActor private func refresh() async {
+        guard let account = connection, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let updated = try await Storage.refresh(account)
+            guard account == connection else { return }
+            history = updated
+            now = .now
+            error = nil
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {
+            if !Task.isCancelled && account == connection { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct Welcome: View {
+    let connect: () -> Void
+    let preview: () -> Void
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    HStack(spacing: 10) {
+                        Mark().frame(width: 27).padding(7).background(Palette.pine, in: .rect(cornerRadius: 12))
+                        Text("SolveGrid").font(.system(.title2, design: .rounded, weight: .bold))
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Your NeetCode\nactivity at a glance")
+                            .font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                        Text("See the last 30 days of solves on your Home Screen, updated from GitHub.")
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(spacing: 10) {
+                        WidgetFace(month: .sample())
+                            .padding(20).frame(height: 178).background(Palette.pine, in: .rect(cornerRadius: 28))
+                        Text("Widget preview with sample data").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(spacing: 10) {
+                        Button(action: connect) {
+                            Text("Connect GitHub repository").frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent).controlSize(.large).fontWeight(.semibold)
+                        Button("Explore sample data", action: preview).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .frame(maxWidth: 440, minHeight: max(0, geo.size.height - 56), alignment: .leading)
+                .padding(.horizontal, 24).padding(.vertical, 28).frame(maxWidth: .infinity)
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+// Change this one identifier before signing for your iPhone.
+BASE_BUNDLE_ID = app.solvegrid.tracker.d72c41
+SHARED_GROUP = group.$(BASE_BUNDLE_ID)
+#include? "Local.xcconfig"

@@ -1,0 +1,71 @@
+import Foundation
+
+struct Solve: Codable, Equatable {
+    let slug: String
+    let date: Date
+
+    init(_ slug: String, _ date: Date) {
+        self.slug = slug
+        self.date = date
+    }
+
+    init?(message: String, date: Date) {
+        // The sync integration encodes problem IDs but no verdict. Use Accepted only.
+        guard let match = message.wholeMatch(of: #/^Add: ([a-zA-Z0-9_-]+) - submission-[0-9]+$/#) else { return nil }
+        self.init(String(match.1), date)
+    }
+}
+
+struct History: Codable {
+    let solves: [Solve]
+    let synced: Date
+    let ignoredImports: Bool
+}
+
+struct Day: Identifiable {
+    let date: Date
+    var id: Date { date }
+    let problems: [String]
+    var count: Int { problems.count }
+}
+
+struct Month {
+    let days: [Day]
+    let streak: Int
+    var total: Int { days.reduce(0) { $0 + $1.count } }
+    var active: Int { days.filter { $0.count > 0 }.count }
+    var today: Day { days[29] }
+    // Monday-first, with leading blanks to keep weekday alignment.
+    let offset: Int
+    var rows: Int { (offset + days.count + 6) / 7 }
+
+    init(_ solves: [Solve], now: Date = .now, calendar: Calendar = .current) {
+        let end = calendar.startOfDay(for: now)
+        func shift(_ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: end)! }
+        var byDate = [Date: Set<String>]()
+        for solve in solves where solve.date <= now {
+            byDate[calendar.startOfDay(for: solve.date), default: []].insert(solve.slug)
+        }
+        let series = (-29...0).map { n -> Day in
+            let day = shift(n)
+            return Day(date: day, problems: byDate[day]?.sorted() ?? [])
+        }
+        days = series
+        offset = (calendar.component(.weekday, from: series[0].date) + 5) % 7
+        // Give the user the rest of today to keep yesterday's streak going.
+        var length = 0
+        let start = byDate[end] == nil ? -1 : 0
+        while byDate[shift(start - length)] != nil { length += 1 }
+        streak = length
+    }
+
+    static func sample(now: Date = .now) -> Month {
+        let pattern = [0,1,2,0,1,3,1,0,0,2,1,4,2,0,1,0,3,1,2,1,0,2,3,0,1,2,1,4,2,3]
+        let names = ["two-integer-sum", "binary-search", "anagram-groups", "merge-intervals",
+                     "reverse-a-linked-list", "valid-parentheses", "climbing-stairs", "sort-colors"]
+        return Month(pattern.enumerated().flatMap { index, count -> [Solve] in
+            let day = Calendar.current.date(byAdding: .day, value: index - 29, to: now)!
+            return (0..<count).map { Solve(names[(index + $0) % names.count], day) }
+        }, now: now)
+    }
+}

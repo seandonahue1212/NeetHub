@@ -1,0 +1,100 @@
+import XCTest
+@testable import SolveGridCore
+
+final class SolveGridTests: XCTestCase {
+    var calendar: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        return cal
+    }
+    func date(_ value: String) -> Date { ISO8601DateFormatter().date(from: value)! }
+    let repo = try! Repository("owner/solutions")
+    func testParsing() throws {
+        let now = Date.now
+        XCTAssertEqual(Solve(message: "Add: meeting-schedule-ii - submission-20", date: now)?.slug, "meeting-schedule-ii")
+        for bad in ["Bulk sync: 53 submissions", "Initialize NeetCode solutions repository",
+                    "Add: abc - submission-0 extra", "Remove: a - submission-1", "Add: a - submission-X"] {
+            XCTAssertNil(Solve(message: bad, date: now))
+        }
+    }
+    func testRepositoryValidation() throws {
+        XCTAssertEqual(try Repository(" https://github.com/owner/solutions.git "), repo)
+        for bad in ["https://evil.test/a/b", "bad/..", "owner/a?b", "abc", "a/b/c", "x/t#k", "a/b%20"] {
+            XCTAssertThrowsError(try Repository(bad))
+        }
+    }
+    func testLocalDaysAndDST() {
+        let now = date("2026-03-09T04:30:00Z")
+        let month = Month([Solve("a", now), Solve("a", now), Solve("b", now),
+                           Solve("a", date("2026-03-09T03:59:59Z")), Solve("a",date("2026-03-08T05:01:00Z")),
+                           Solve("b", date("2026-03-08T04:59:59Z")), Solve("future",now.addingTimeInterval(100))],
+                          now: now, calendar: calendar)
+        XCTAssertEqual(month.days.count, 30)
+        XCTAssertEqual(month.today.problems, ["a","b"])
+        XCTAssertEqual(month.streak, 3)
+        XCTAssertEqual(month.total, 4)
+        XCTAssertEqual(month.active, 3)
+        XCTAssertEqual(month.days.first?.date, date("2026-02-08T05:00:00Z"))
+        XCTAssertEqual(month.rows, 6)
+        XCTAssertEqual(month.offset, 6)
+    }
+    func testWindowAndGraceDay() {
+        let now = date("2026-11-02T23:00:00Z")
+        let solves = (1...35).map { Solve("same", calendar.date(byAdding: .day, value: -$0, to: now)!) }
+        let month = Month(solves, now: now, calendar: calendar)
+        XCTAssertEqual(month.total, 29)
+        XCTAssertEqual(month.streak, 35)
+        XCTAssertEqual(Month(Array(solves.dropFirst()), now: now, calendar: calendar).streak, 0)
+        XCTAssertEqual(Month([], now: now).total, 0)
+    }
+
+    func record(_ message: String, _ time: Date) -> String {
+        let stamp = ISO8601DateFormatter().string(from: time)
+        return #"{"commit":{"message":"\#(message)","author":{"date":"\#(stamp)"}}}"#
+    }
+    func response(_ request: URLRequest, _ body: String, status: Int = 200) -> (Data,URLResponse) {
+        (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+    func testPaginationAndImport() async throws {
+        let now = date("2026-03-09T15:00:00Z")
+        var pages = 0
+        let client = GitHub { request in
+            pages += 1
+            XCTAssertEqual(request.url?.host,"api.github.com")
+            XCTAssertEqual(request.url?.path,"/repos/owner/solutions/commits")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),"Bearer fixture")
+            XCTAssertTrue(request.url!.absoluteString.hasSuffix("&page=\(pages)"))
+            let row = self.record("Add: binary-search - submission-5",now)
+            let rows = pages == 1 ? Array(repeating: row, count: 100) : [self.record("Bulk sync: 53 submissions", now)]
+            return self.response(request, "[" + rows.joined(separator: ",") + "]")
+        }
+        let result = try await client.fetch(repo, token: "fixture", now: now)
+        XCTAssertEqual(pages, 2)
+        XCTAssertTrue(result.ignoredImports)
+        XCTAssertEqual(Month(result.solves, now: now).total, 1)
+    }
+    func testLongStreakFetch() async throws {
+        let now = date("2026-11-02T17:00:00Z")
+        var calls = 0
+        let client = GitHub { request in
+            calls += 1
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            let rows = (calls == 1 ? 0..<30 : 30..<32).map { i in
+                self.record("Add: binary-search - submission-5",self.calendar.date(byAdding: .day,value: -i,to: now)!)
+            }
+            return self.response(request, "[" + rows.joined(separator: ",") + "]")
+        }
+        let data = try await client.fetch(repo, token: nil, now: now, calendar: calendar)
+        XCTAssertEqual(calls,2)
+        XCTAssertEqual(Month(data.solves, now: now, calendar: calendar).streak,32)
+    }
+    func testNetworkErrors() async throws {
+        for code in [401,403,404,429,500,200] {
+            let client = GitHub { request in self.response(request,"invalid",status:code) }
+            do {
+                _ = try await client.fetch(repo,token:nil)
+                XCTFail("Should fail for \(code)")
+            } catch { XCTAssertTrue(error is SyncError) }
+        }
+    }
+}

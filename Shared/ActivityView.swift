@@ -1,0 +1,101 @@
+import SwiftUI
+
+enum Palette {
+    static let pine = Color(red: 0.045, green: 0.15, blue: 0.15)
+    static let mint = Color(red: 0.64, green: 0.97, blue: 0.79)
+    static let orange = Color(red: 1, green: 0.71, blue: 0.44)
+    static let levels = [
+        Color(red: 0.125, green: 0.246, blue: 0.245),
+        Color(red: 0.11, green: 0.45, blue: 0.39),
+        Color(red: 0.12, green: 0.65, blue: 0.51),
+        Color(red: 0.28, green: 0.84, blue: 0.62), mint
+    ]
+    static func tile(_ count: Int) -> Color { levels[min(count, 4)] }
+}
+
+struct Mark: View {
+    var body: some View {
+        Canvas { context, size in
+            let unit = size.width / 5
+            for (x,y) in [(0,2),(1,3),(2,4),(3,3),(4,2),(4,0),(3,1),(2,2)] {
+                let box = CGRect(x: CGFloat(x)*unit, y: CGFloat(y)*unit, width: unit*0.88, height: unit*0.88)
+                context.fill(Path(roundedRect: box, cornerRadius: unit*0.22),
+                             with: .color(y == 0 || (x == 3 && y == 1) || (x == 2 && y == 2) ? Palette.mint : Palette.levels[2]))
+            }
+        }.aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
+    }
+}
+
+struct MiniGrid: View {
+    let month: Month
+    var body: some View {
+        GeometryReader { geo in
+            let pitch = min(geo.size.width / 7, geo.size.height / CGFloat(month.rows))
+            let side = pitch * 0.79
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(month.days.enumerated()), id: \.element.id) { index, day in
+                    let position = index + month.offset
+                    RoundedRectangle(cornerRadius: side * 0.23)
+                        .fill(Palette.tile(day.count))
+                        .overlay {
+                            if day.date == month.today.date {
+                                RoundedRectangle(cornerRadius: side * 0.25)
+                                    .stroke(.white, lineWidth: 1.3).padding(-1)
+                            }
+                        }
+                        .frame(width: side, height: side)
+                        .position(x: (CGFloat(position % 7) + 0.5) * pitch,
+                                  y: (CGFloat(position / 7) + 0.5) * pitch)
+                }
+            }
+            .frame(width: pitch * 7, height: pitch * CGFloat(month.rows))
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct WidgetFace: View {
+    let month: Month
+    var small = false
+    var stale = false
+
+    var body: some View {
+        Group {
+            if small {
+                VStack(spacing: 5) {
+                    HStack(spacing: 4) {
+                        Mark().frame(width: 17)
+                        Text("NeetCode").font(.system(size: 13, weight: .semibold, design: .rounded))
+                        Spacer(minLength: 2)
+                        if stale { Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.orange) }
+                        Text("\(month.total)").bold().foregroundStyle(Palette.mint)
+                    }.lineLimit(1).minimumScaleFactor(0.65)
+                    MiniGrid(month: month)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Mark().frame(width: 21)
+                            Text("NeetCode").font(.system(size: 16, weight: .semibold, design: .rounded))
+                        }
+                        Spacer(minLength: 2)
+                        Text("\(month.total)").font(.system(size: 40, weight: .bold, design: .rounded))
+                        Text("Solves in 30 days").font(.system(size: 13)).foregroundStyle(.white.opacity(0.78))
+                        Spacer(minLength: 3)
+                        Label(stale ? "Check sync" : "\(month.streak)-day streak",
+                              systemImage: stale ? "exclamationmark.circle.fill" : "flame.fill")
+                            .foregroundStyle(Palette.orange).font(.system(size: 13, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    MiniGrid(month: month).frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("NeetCode. \(month.total) solves in 30 days. \(month.today.count) today. \(month.streak)-day streak. \(stale ? "Sync failed." : "")")
+    }
+}

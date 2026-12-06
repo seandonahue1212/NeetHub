@@ -11,6 +11,9 @@ struct RootView: View {
     @State private var connection = Storage.connection
     @State private var history: History?
     @State private var settings = false
+    @State private var guide = false
+    @State private var manualSetup = false
+    @State private var completed = false
     @State private var historyOpen = false
     @State private var onboarding = false
     @State private var showAfterSetup = false
@@ -48,7 +51,7 @@ struct RootView: View {
                 } else if busy {
                     ProgressView("Connecting to GitHub…")
                 } else {
-                    Welcome(connect: { settings = true }, local: {
+                    Welcome(connect: { guide = true }, local: {
                         do {
                             try Storage.startLocal()
                             connection = Storage.connection
@@ -62,6 +65,26 @@ struct RootView: View {
                             get: { error != nil }, set: { if !$0 { error = nil } }
                         )) { Button("OK", role: .cancel) {} } message: { Text(error ?? "") }
                 }
+            }
+            .sheet(isPresented: $guide, onDismiss: {
+                if manualSetup { manualSetup = false; settings = true }
+            }) {
+                NavigationStack {
+                    SafariGuide()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Close") { guide = false } }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Manual setup") { guide = false; manualSetup = true }
+                            }
+                        }
+                }
+            }
+            .alert("History imported", isPresented: $completed) {
+                Button("Done", role: .cancel) {}
+            } message: {
+                Text(connection?.canSync == true
+                     ? "New accepted solves will sync from GitHub. To add the widget, touch and hold the Home Screen, tap Edit, then Add Widget and search for NeetHub."
+                     : "Your accepted solves are saved on this iPhone.")
             }
             .sheet(isPresented: $historyOpen) {
                 if let connection {
@@ -93,6 +116,16 @@ struct RootView: View {
         .tint(Color.accentColor)
         .task(id: phase) {
             guard phase == .active else { return }
+            // The Safari extension can finish setup while NeetHub is suspended.
+            if let latest = Storage.connection, latest != connection {
+                completed = latest.lastBackfill != nil && latest.lastBackfill != connection?.lastBackfill
+                connection = latest
+                settings = false
+                guide = false
+                historyOpen = false
+                demo = false
+                error = nil
+            }
             await connectOnFirstLaunch()
             now = .now
             history = connection.flatMap(Storage.history)
@@ -205,7 +238,7 @@ struct Welcome: View {
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
                         Button(action: connect) {
-                            Text("Set up GitHub sync").frame(maxWidth: .infinity)
+                            Text("Connect NeetCode").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent).controlSize(.large).fontWeight(.semibold)
                         Button("Start without GitHub", action: local).frame(maxWidth: .infinity, minHeight: 44)
                             .buttonStyle(.bordered).controlSize(.large)

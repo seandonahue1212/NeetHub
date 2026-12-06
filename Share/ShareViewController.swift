@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import WidgetKit
 
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
@@ -8,23 +9,8 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = .systemBackground
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         let type = UTType.propertyList.identifier
-        guard let provider = items.flatMap({ $0.attachments ?? [] }).first(where: { $0.hasItemConformingToTypeIdentifier(type) })
-        else { display(nil); return }
-        provider.loadItem(forTypeIdentifier: type, options: nil) { [weak self] item, _ in
-            let output = (item as? NSDictionary)?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
-            let slug = output?["slug"] as? String ?? ""
-            let dates = output?["dates"] as? [String] ?? []
-            let text = dates.prefix(1000).compactMap { value -> String? in
-                guard HistoricalSolve.problem(slug) == slug, value.count < 40,
-                      value.rangeOfCharacter(from: .newlines) == nil, !value.contains(",") else { return nil }
-                return slug + "," + value + ",Accepted"
-            }.joined(separator: "\n")
-            Task { @MainActor in self?.display(text) }
-        }
-    }
-
-    private func display(_ text: String?) {
-        let controller = UIHostingController(rootView: SharedHistory(text: text) { [weak self] in
+        let provider = items.flatMap { $0.attachments ?? [] }.first { $0.hasItemConformingToTypeIdentifier(type) }
+        let controller = UIHostingController(rootView: SharedHistory(provider: provider) { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         })
         addChild(controller)
@@ -36,24 +22,134 @@ final class ShareViewController: UIViewController {
 }
 
 private struct SharedHistory: View {
-    let text: String?
+    let provider: NSItemProvider?
     let finish: () -> Void
+    @State private var account = Storage.connection
+    @State private var report: ActivityReport?
+    @State private var individual: ImportPlan?
+    @State private var error: String?
+    @State private var saving = false
+    @State private var saved = false
+    @State private var requested = false
+
     var body: some View {
         NavigationStack {
             Group {
-                if let account = Storage.connection {
-                    if let text, !text.isEmpty {
-                        ImportReview(account: account,
-                                     plan: ImportPlan(text: text, existing: Storage.history(account)?.solves ?? [])) { _ in finish() }
-                    } else {
-                        ContentUnavailableView("Open an accepted submission", systemImage: "calendar.badge.exclamationmark",
-                            description: Text("In Safari, open a problem on NeetCode, tap Submissions, then open an Accepted result with a visible submission date. Share that page again, or enter the date in NeetHub."))
-                    }
+                if saved {
+                    ContentUnavailableView("NeetHub is ready", systemImage: "checkmark.circle.fill",
+                        description: Text(report?.repository == nil
+                            ? "Your accepted history is saved on this iPhone. Open NeetHub to see your calendar."
+                            : "Your history is saved. New accepted solves will sync from GitHub. Add the NeetHub widget from your Home Screen."))
+                } else if let report {
+                    confirmation(report)
+                } else if let error {
+                    ContentUnavailableView("Couldn’t import", systemImage: "calendar.badge.exclamationmark",
+                                           description: Text(error))
+                } else if let account, let individual {
+                    ImportReview(account: account, plan: individual) { _ in finish() }
                 } else {
-                    ContentUnavailableView("Open NeetHub first", systemImage: "arrow.up.forward.app",
-                        description: Text("Choose GitHub sync or on-device tracking, then share the submission again."))
+                    VStack(spacing: 16) {
+                        ProgressView()
+                        Text("Reading NeetCode activity").font(.headline)
+                        Text("Keep this sheet open while NeetHub checks each day for accepted results. Long histories take more time.")
+                            .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    }.padding(32)
                 }
-            }.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: finish) } }
-        }.tint(Color(red: 0.05, green: 0.50, blue: 0.39))
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(saved ? "Done" : "Close") { finish() }.disabled(saving)
+                }
+            }
+            .interactiveDismissDisabled(saving)
+        }
+        .tint(Color(red: 0.05, green: 0.50, blue: 0.39))
+        .onAppear {
+            guard !requested else { return }
+            guard let provider else { error = "Share the NeetCode website from Safari."; return }
+            requested = true
+            provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier, options: nil) { item, _ in
+                let data = (item as? NSDictionary)?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
+                Task { @MainActor in receive(data ?? [:]) }
+            }
+        }
+    }
+
+    @MainActor private func receive(_ data: [String: Any]) {
+        do {
+            switch data["kind"] as? String {
+            case "activity":
+                let result = try ActivityReport(data)
+                if let account, !account.localOnly, account.repo.name.lowercased() != result.repository?.name.lowercased() {
+                    throw ActivityReport.Failure.differentAccount
+                }
+                report = result
+            case "error":
+                if ["filter","repository"].contains(data["reason"] as? String ?? "") {
+                    throw ActivityReport.Failure.filter
+                }
+                throw ActivityReport.Failure.incomplete
+            default:
+                guard let account, let slug = data["slug"] as? String, HistoricalSolve.problem(slug) == slug,
+                      let dates = data["dates"] as? [String], !dates.isEmpty else {
+                    error = "Open NeetCode’s GitHub settings in Safari, sign in and share that page to import all your accepted solves."
+                    return
+                }
+                let text = dates.prefix(1000).compactMap { value -> String? in
+                    guard value.count < 40, value.rangeOfCharacter(from: .newlines) == nil,
+                          !value.contains(","), !value.contains("\t") else { return nil }
+                    return slug + "," + value + ",Accepted"
+                }.joined(separator: "\n")
+                individual = ImportPlan(text: text, existing: Storage.history(account)?.solves ?? [])
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func confirmation(_ result: ActivityReport) -> some View {
+        List {
+            Section {
+                Label("Accepted only", systemImage: "checkmark.seal.fill").foregroundStyle(.tint)
+                Text(result.rows.count == 1 ? "1 accepted solve" : "\(result.rows.count) accepted solves")
+                    .font(.system(.title, design: .rounded, weight: .bold))
+                if result.days == 1 {
+                    Text("NeetCode listed only today. If you expected older dates, reload the page and share again.")
+                } else {
+                    Text("Checked \(result.days) UTC dates. Each problem counts once per local day.")
+                }
+                if let first = result.rows.last, let last = result.rows.first {
+                    Text(first.day + " – " + last.day).foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                if let repo = result.repository {
+                    Label(repo.name, systemImage: "arrow.triangle.2.circlepath")
+                    Text("NeetHub will check this repository for new solves. Keep Auto-commit and Accepted Only enabled.")
+                } else {
+                    Label("On this iPhone only", systemImage: "iphone")
+                }
+            } footer: {
+                Text("Past results stay on your iPhone. Your solution code and GitHub history won’t change.")
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            Section {
+                Button {
+                    saving = true
+                    error = nil
+                    Task {
+                        defer { saving = false }
+                        do {
+                            try await Storage.importActivity(result, expected: account)
+                            WidgetCenter.shared.reloadAllTimelines()
+                            saved = true
+                        } catch { self.error = error.localizedDescription }
+                    }
+                } label: {
+                    HStack {
+                        if saving { ProgressView() }
+                        Text(saving ? "Saving…" : (account == nil ? "Finish setup" : "Import history")).bold()
+                    }.frame(maxWidth: .infinity)
+                }.disabled(saving)
+            }
+        }.navigationTitle("NeetHub").navigationBarTitleDisplayMode(.inline)
     }
 }

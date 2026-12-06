@@ -32,7 +32,7 @@ struct HistoryHub: View {
                 }.listRowBackground(Color.clear).listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                 if let message { Section { Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.tint) } }
                 Section {
-                    option(.safari, "Import from Safari", "Share an accepted NeetCode result", "square.and.arrow.up")
+                    option(.safari, "Import all from NeetCode", "One scan of your accepted history", "arrow.down.circle")
                     option(.manual, "Add by date", "Use a problem link and a calendar day", "calendar.badge.plus")
                     option(.paste, "Import a list", "Paste rows or choose a text file", "doc.on.clipboard")
                 } footer: {
@@ -53,7 +53,7 @@ struct HistoryHub: View {
             } }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .safari: SafariGuide()
+                case .safari: SafariGuide(localOnly: account.localOnly)
                 case .manual: HistoryEntry(account: account, manual: true, complete: added)
                 case .paste: HistoryEntry(account: account, manual: false, complete: added)
                 case .archive: archive
@@ -121,22 +121,47 @@ struct HistoryHub: View {
     }
 }
 
-private struct SafariGuide: View {
+struct SafariGuide: View {
+    var localOnly = false
+
+    private var page: URL {
+        let path = localOnly ? "activity/" + HistoricalSolve.dayString(.now, zone: TimeZone(secondsFromGMT: 0)!)
+                             : "profile/github"
+        return URL(string: "https://neetcode.io/" + path)!
+    }
+
     var body: some View {
         List {
             Section {
-                Label("Open NeetCode in Safari and sign in. Choose a problem you solved.", systemImage: "1.circle")
-                Label("Tap Submissions. Open an Accepted result and check the Submitted at date.", systemImage: "2.circle")
-                Label("Tap Share, choose NeetHub, then review the date and tap Add. Look under More if needed.", systemImage: "3.circle")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(localOnly ? "Import your history" : "Set up once")
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    Text(localOnly ? "Bring all your past accepted solves to this iPhone in one import."
+                                   : "Import your accepted solves and keep the widget up to date with GitHub.")
+                        .foregroundStyle(.secondary)
+                }.padding(.vertical, 6)
+            }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            Section {
+                Label("Open NeetCode in Safari. Sign in if prompted.", systemImage: "1.circle")
+                if !localOnly {
+                    Label("Connect GitHub if needed. Under Commit Settings, turn on Auto-commit and choose Accepted Only.", systemImage: "2.circle")
+                }
+                Label("On this page, tap Share → NeetHub. Look under More if needed. Leave the sheet open while it checks your dates.", systemImage: localOnly ? "2.circle" : "3.circle")
+                Label("Confirm the summary once. You can then add the NeetHub widget to your Home Screen.", systemImage: localOnly ? "3.circle" : "4.circle")
             } footer: {
-                Text("Share each problem’s history if the list shows complete dates, or share individual results. A profile heatmap includes failed attempts. Relative dates such as “last week” aren’t imported.")
+                if !localOnly {
+                    Text("NeetCode publishes new solution code to a public GitHub repository. Skip Sync All Now. NeetHub imports past dates privately.")
+                }
             }
             Section {
-                Link("Open NeetCode practice", destination: URL(string: "https://neetcode.io/practice")!)
+                Link(destination: page) {
+                    Text(localOnly ? "Open Daily Activity" : "Open NeetCode settings")
+                        .font(.headline).frame(maxWidth: .infinity, minHeight: 30)
+                }
             } footer: {
-                Text("If another browser opens, use Safari for sharing. NeetHub reads only the problem ID and visible accepted dates. Sign-in stays with NeetCode.")
+                Text("If another browser opens, copy this link into Safari. Sign-in stays with NeetCode. NeetHub reads problem IDs, accepted times and the sync settings you share.")
             }
-        }.navigationTitle("Import from Safari").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("NeetCode").navigationBarTitleDisplayMode(.inline)
     }
 }
 

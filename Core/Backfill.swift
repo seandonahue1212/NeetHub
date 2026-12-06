@@ -124,3 +124,62 @@ struct ImportPlan {
         }
     }
 }
+
+/// A single, complete Daily Activity scan. Treat extension input as untrusted.
+struct ActivityReport {
+    let repository: Repository?
+    let start: Date
+    let days: Int
+    let rows: [HistoricalSolve]
+
+    enum Failure: LocalizedError {
+        case incomplete, filter, differentAccount
+        var errorDescription: String? {
+            switch self {
+            case .incomplete: return "Couldn’t verify every activity date. Keep Safari open, check your NeetCode sign-in and share the page again. Your saved history is unchanged."
+            case .filter: return "On NeetCode’s GitHub page, connect your account and enable Auto-commit on submission with Accepted Only. Wait for the repository link to appear, then share again."
+            case .differentAccount: return "This repository doesn’t match NeetHub. Switch to the matching NeetCode account before importing."
+            }
+        }
+    }
+
+    init(_ data: [String: Any], now: Date = .now, zone: TimeZone = .current) throws {
+        guard data["kind"] as? String == "activity",
+              let name = data["repo"] as? String,
+              let raw = data["start"] as? String,
+              let count = data["days"] as? Int, (1...50_000).contains(count),
+              let items = data["submissions"] as? [[String: String]],
+              items.count <= 100_000 else { throw Failure.incomplete }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions.insert(.withFractionalSeconds)
+        guard let began = iso.date(from: raw), began <= now, now.timeIntervalSince(began) < 86400 else {
+            throw Failure.incomplete
+        }
+        start = began
+        days = count
+        repository = name.isEmpty ? nil : try Repository(name)
+        var unique = [String: HistoricalSolve]()
+        for item in items {
+            guard item["status"] == "Accepted", let slug = item["problem"],
+                  HistoricalSolve.problem(slug) == slug.lowercased(),
+                  let time = item["timestamp"], time.hasSuffix("Z"),
+                  let row = try? HistoricalSolve(problem: slug, date: time, now: now, zone: zone),
+                  let timestamp = row.timestamp else { throw Failure.incomplete }
+            let key = row.slug + "|" + row.day
+            if timestamp < (unique[key]?.timestamp ?? .distantFuture) { unique[key] = row }
+        }
+        rows = unique.values.sorted { ($0.day, $0.slug) > ($1.day, $1.slug) }
+    }
+
+    func merging(_ saved: [HistoricalSolve], zone: TimeZone = .current) -> [HistoricalSolve] {
+        var keys = Set<String>()
+        let confirmed = rows.filter { row in
+            guard let solve = row.solve(zone: zone) else { return false }
+            return keys.insert(row.slug + "|" + HistoricalSolve.dayString(solve.date, zone: zone)).inserted
+        }
+        return confirmed + saved.filter { row in
+            guard let solve = row.solve(zone: zone) else { return true }
+            return !keys.contains(row.slug + "|" + HistoricalSolve.dayString(solve.date, zone: zone))
+        }
+    }
+}

@@ -7,6 +7,7 @@ struct Connection: Codable, Equatable {
     let repo: Repository
     let usesToken: Bool
     var acceptedSince: Date?
+    var lastBackfill: Date?
     var canSync: Bool { !localOnly && acceptedSince != nil }
     var localOnly: Bool { repo == .onDevice }
     var archive: String { id.uuidString + "-history.json" }
@@ -105,9 +106,30 @@ enum Storage {
         }
     }
 
-    static func connect(_ repo: Repository, token: String?, history: History, acceptedSince: Date? = nil) throws {
+    static func importActivity(_ report: ActivityReport, expected: Connection?) async throws {
+        // Never move a scan into a different connected account.
+        let repo = report.repository ?? .onDevice
+        if let old = expected, !old.localOnly, old.repo.name.lowercased() != repo.name.lowercased() {
+            throw ActivityReport.Failure.differentAccount
+        }
+        let secret = try expected.flatMap { try token($0) }
+        let history: History
+        if repo == .onDevice {
+            history = History(solves: [], synced: .now, ignoredImports: false)
+        } else {
+            history = try await GitHub().fetch(repo, token: secret)
+        }
+        try Task.checkCancellation()
+        guard connection == expected else { throw ActivityReport.Failure.differentAccount }
+        try connect(repo, token: secret, history: history,
+                    acceptedSince: report.repository == nil ? nil : report.start, report: report)
+    }
+
+    static func connect(_ repo: Repository, token: String?, history: History,
+                        acceptedSince: Date? = nil, report: ActivityReport? = nil) throws {
         let old = connection
-        let account = Connection(id: UUID(), repo: repo, usesToken: token != nil, acceptedSince: acceptedSince)
+        let account = Connection(id: UUID(), repo: repo, usesToken: token != nil, acceptedSince: acceptedSince,
+                                 lastBackfill: report?.start ?? (old?.localOnly == true || old?.repo == repo ? old?.lastBackfill : nil))
         if let token {
             var q = query(account)
             q[kSecValueData as String] = Data(token.utf8)
@@ -115,16 +137,18 @@ enum Storage {
             guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw SyncError.storage }
         }
         do {
+            var records: [HistoricalSolve] = []
             if let old, let folder {
                 let source = folder.appendingPathComponent(old.archive)
                 if FileManager.default.fileExists(atPath: source.path) {
-                    let records = try JSONDecoder().decode([HistoricalSolve].self, from: Data(contentsOf: source))
+                    records = try JSONDecoder().decode([HistoricalSolve].self, from: Data(contentsOf: source))
                     guard records.isEmpty || old.localOnly || old.repo.name.lowercased() == repo.name.lowercased() else {
                         throw HistoryError.switchAccount
                     }
-                    try write(records, file: account.archive)
                 }
             }
+            if let report { records = report.merging(records) }
+            if !records.isEmpty { try write(records, file: account.archive) }
             try write(history, file: account.id.uuidString)
             try write(account, file: "connection.json")
         } catch {

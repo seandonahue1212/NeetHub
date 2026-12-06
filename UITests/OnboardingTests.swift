@@ -23,7 +23,10 @@ final class OnboardingTests: XCTestCase {
         app.launch()
         try XCTSkipUnless(app.buttons["Start without GitHub"].waitForExistence(timeout: 5),
                           "Use a fresh simulator install, without an existing account.")
-        tap("Set up GitHub sync")
+        tap("Connect NeetCode")
+        XCTAssertTrue(app.staticTexts["Set up once"].waitForExistence(timeout: 5))
+        capture("Connect")
+        tap("Manual setup")
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
         capture("GitHub")
         tap("Cancel")

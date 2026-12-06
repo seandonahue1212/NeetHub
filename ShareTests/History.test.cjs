@@ -44,3 +44,104 @@ test('ignores other sites, non-HTTPS links and other NeetCode pages', () => {
         assert.deepEqual(share([detail('Accepted', '12/06/2026')], [], link), { slug: '', dates: [] });
     }
 });
+
+function scanner() {
+    const context = { URL, setTimeout: fn => setTimeout(fn, 0) };
+    vm.runInNewContext(script + '\nthis.scan = NeetHubActivity;', context);
+    return context.scan;
+}
+
+test('requires the actual auto-commit filter and the standard repository link', () => {
+    const data = {
+        '.commit-toggle-row input.toggle-input': {checked:true, disabled:false},
+        '.commit-toggle-row .commit-filter-hint': {textContent:'Only accepted submissions will be committed'},
+        '.commit-status-filter .dropdown-trigger': {textContent:'Accepted Only'},
+        '.bulk-sync-section .dropdown-trigger': {textContent:'Accepted Only'}
+    };
+    const repo = {href:'https://github.com/example/neetcode-submissions'};
+    const doc = { querySelector: key => data[key], querySelectorAll: () => [repo] };
+    const scan = scanner();
+    assert.equal(scan.settings(doc), 'example/neetcode-submissions');
+    data['.commit-status-filter .dropdown-trigger'].textContent = 'All Submissions';
+    assert.throws(() => scan.settings(doc), /filter/);
+    data['.commit-status-filter .dropdown-trigger'].textContent = 'Accepted Only';
+    repo.href = 'https://github.com.attacker.test/foo/bar';
+    assert.throws(() => scan.settings(doc), /repository/);
+});
+
+test('UTC dates preserve noon and midnight and reject uncertain times', () => {
+    const scan = scanner();
+    assert.equal(scan.instant('2025-01-02', '12:05 AM'), '2025-01-02T00:05:00Z');
+    assert.equal(scan.instant('2025-01-02', '12:05 PM'), '2025-01-02T12:05:00Z');
+    assert.equal(scan.instant('2025-01-02', '9:50\u202fPM'), '2025-01-02T21:50:00Z');
+    assert.throws(() => scan.instant('2025-01-02', '3 hours ago'));
+    assert.throws(() => scan.instant('2025-02-30', '3:20 PM'));
+});
+
+// Exercise both scrolling lists and resolve the canonical slug from the row's own action.
+function timeline({ mismatch = false, broken = false } = {}) {
+    const origin = 'https://neetcode.io';
+    const days = Array.from({length:24}, (_, i) => new Date(Date.UTC(2025, 0, 25 - i)).toISOString().slice(0,10));
+    let active = 0, dateCount = 20, rowCount = 20;
+    const win = {
+        location: { pathname:'/activity/' + days[0] }, Event:class {}, scrollTo() {},
+        dispatchEvent() { rowCount += 20; },
+        open() { throw new Error('a tab must never open'); }
+    };
+    const choices = days.map((day, i) => ({
+        textContent: i ? day : 'Today',
+        classList: { contains: () => active === i },
+        click() { active = i; win.location.pathname = '/activity/' + day; rowCount = 20; }
+    }));
+    const menu = { scrollHeight: 345, dispatchEvent() { dateCount = days.length; } };
+    const rows = days.map((day,i) => Array.from({length: i === 1 ? 27 : 2}, (_, index) => {
+        const ok = index % 2 === 0;
+        let link;
+        return {
+            querySelector(s) {
+                if (s === '.status-badge.accepted') return ok ? {textContent:'Accepted'} : null;
+                if (s === '.time-text') return {textContent:'9:45 PM'};
+            },
+            setAttribute(_, val) { link = val; },
+            getAttribute() { return link; },
+            click() { win.open('/problems/problem-' + index + '/history?submissionIndex=3'); }
+        };
+    }));
+    const root = {
+        querySelectorAll(s) {
+            if (s.includes('dropdown-item')) return choices.slice(0,dateCount);
+            return rows[active].slice(0,rowCount);
+        },
+        querySelector(s) {
+            if (s === '.date-selector .dropdown-menu') return menu;
+            if (s === '.date-selector .dropdown-trigger') return {click(){}};
+            if (s === '.selected-date') return {textContent: new Date(days[active]).toLocaleDateString('en-US',
+                {weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'})};
+            if (s === '.error-state') return broken && active === 22;
+            if (s === '.activity-content') return {};
+            if (s === '.stats-summary .stat-card .stat-value') return {textContent:String(rows[active].length)};
+            if (s === '.stat-accepted .stat-value') return {textContent:String(Math.ceil(rows[active].length / 2) + Number(mismatch))};
+        }
+    };
+    const doc = {
+        querySelector: () => root, querySelectorAll: s => root.querySelectorAll(s),
+        createElement: () => ({remove(){}}),
+        documentElement: { scrollHeight:2000, appendChild(el) {
+            vm.runInNewContext(el.textContent, {document:doc,window:win});
+        }}
+    };
+    return scanner().activity({contentDocument:doc,contentWindow:win}, origin);
+}
+
+test('reads all 24 dates and all 27 rows on a busy day, accepting only matching rows', async () => {
+    const result = await timeline();
+    assert.equal(result.days, 24);
+    assert.equal(result.submissions.length, 37);
+    assert.equal(result.submissions.at(-1).timestamp, '2025-01-02T21:45:00Z');
+    assert.ok(result.submissions.every(row => row.status === 'Accepted' && +row.problem.split('-')[1] % 2 === 0));
+});
+
+test('an inconsistent count or an error late in the scan fails the entire import', async () => {
+    await assert.rejects(timeline({mismatch:true}), /incomplete/);
+    await assert.rejects(timeline({broken:true}), /incomplete/);
+});

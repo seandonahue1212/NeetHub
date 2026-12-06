@@ -1,5 +1,6 @@
 import SafariServices
 import SwiftUI
+import WidgetKit
 
 struct GoogleImport: View {
     let account: Connection?
@@ -11,48 +12,78 @@ struct GoogleImport: View {
     @State private var openingSettings = false
     @State private var request: SafariRequest?
     @State private var error: String?
+    @State private var setup = false
+    @State private var otherOptions = false
     private var identifier: String { (Bundle.main.bundleIdentifier ?? "") + ".safari" }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Image(systemName: "safari").font(.system(size: 42)).foregroundStyle(.tint)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Import with Google").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        Text("Sign in to NeetCode in Safari. NeetHub saves accepted solves on this iPhone automatically.")
-                            .foregroundStyle(.secondary)
-                    }
-                    step(enabled == true ? "checkmark.circle.fill" : "1.circle",
-                         enabled == true ? "NeetHub Import is on" : "Turn on NeetHub Import",
-                         "Allow access to neetcode.io in Safari’s extension settings. You can turn it off after the import.")
-                    if enabled != true {
-                        if #available(iOS 26.2, *) {
-                            Button("Open extension settings") {
-                                openingSettings = true
-                                SFSafariSettings.openExtensionsSettings(forIdentifiers: [identifier]) { failure in
-                                    if failure != nil { openingSettings = false; error = instructions }
-                                }
-                            }.buttonStyle(.bordered).controlSize(.large)
+                        if account?.canSync == true {
+                            Label("GitHub sync is on", systemImage: "checkmark.circle.fill")
+                                .font(.headline).foregroundStyle(.tint)
+                            Text("New accepted solves already update your widget. Import once to fill in older dates.")
+                                .foregroundStyle(.secondary)
                         } else {
-                            Text(instructions).font(.callout)
+                            Text("Bring in past accepted solves from your NeetCode account. No Safari extension required.")
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    step("2.circle", "Sign in with Google", "Keep the Safari tab open until NeetHub shows how many solves it saved. If you’re signed in already, the import starts right away.")
-                    if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
-                    Button(action: start) {
-                        Text(request == nil ? "Open NeetCode in Safari" : "Restart import in Safari")
-                            .frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(enabled == false)
-                    if request != nil {
-                        Text("No progress in Safari? Check that neetcode.io is set to Allow. If another browser opened, copy the full link into Safari.").font(.callout)
+                    if enabled == true && request?.route != .shareSettings && request?.route != .shareActivity {
+                        step("safari", "Automatic import is available", "NeetHub Import is already enabled. Sign in with Google if asked, then keep the tab open until you see the saved count.")
+                        launchButton(automatic: true)
+                        Button("Use one Safari share instead") { start(automatic: false) }
+                    } else {
+                        step("1.circle", "Open NeetCode in Safari", account?.localOnly == true
+                             ? "Sign in with Google if asked. Wait for Daily Activity to load."
+                             : "Use Google if asked. Wait for your GitHub repository and Accepted Only to appear.")
+                        step("2.circle", "Tap Share → NeetHub", "One share covers all available dates. Look under More if needed. Keep the sheet open while the import finishes.")
+                        launchButton(automatic: false)
+                        if account == nil {
+                            Button("Use an existing GitHub sync only") { setup = true }
+                                .frame(maxWidth: .infinity)
+                            Text("With a public sync repository you can skip Safari and sign-in. Only dated commits from your confirmed Accepted Only period count.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
-                    Text("NeetHub checks activity only for an import you start. Your Google password stays with Google. Future updates use your existing Accepted Only GitHub sync.")
+                    if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
+                    DisclosureGroup("Other import options", isExpanded: $otherOptions) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if account == nil {
+                                Text("No GitHub sync? Import privately from Daily Activity using Share → NeetHub. Connect GitHub later for automatic updates.")
+                                Button("Open Daily Activity") { start(automatic: false, local: true) }
+                            }
+                            Text("To skip the Share sheet, enable NeetHub Import and allow neetcode.io. You can disable it after importing.")
+                            if #available(iOS 26.2, *) {
+                                Button("Open extension settings") {
+                                    openingSettings = true
+                                    SFSafariSettings.openExtensionsSettings(forIdentifiers: [identifier]) { failure in
+                                        if failure != nil { openingSettings = false; error = instructions }
+                                    }
+                                }
+                            } else {
+                                Text(instructions)
+                                Button("Start automatic import") { start(automatic: true) }
+                            }
+                        }.font(.callout).padding(.top, 10)
+                    }
+                    Text("Imports stay on this iPhone. NeetHub never asks for your Google password or publishes your past solutions.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 520, alignment: .leading).padding(24)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .sheet(isPresented: $setup, onDismiss: {
+            if Storage.connection != account { completed() }
+        }) {
+            Setup(account: account) {
+                WidgetCenter.shared.reloadAllTimelines()
+                setup = false
+            }
         }
         .task(id: phase) {
             guard phase == .active else { return }
@@ -62,7 +93,7 @@ struct GoogleImport: View {
                 guard !Task.isCancelled else { return }
                 enabled = state?.isEnabled
                 if openingSettings {
-                    if enabled == true { start() }
+                    if enabled == true { start(automatic: true) }
                     else { error = instructions }
                 }
                 openingSettings = false
@@ -83,9 +114,18 @@ struct GoogleImport: View {
         }
     }
 
-    private func start() {
+    private func launchButton(automatic: Bool) -> some View {
+        Button { start(automatic: automatic) } label: {
+            Label(automatic ? "Start automatic import" : "Open NeetCode in Safari", systemImage: "safari")
+                .frame(maxWidth: .infinity)
+        }.buttonStyle(.borderedProminent).controlSize(.large)
+    }
+
+    private func start(automatic: Bool, local: Bool = false) {
         guard Storage.connection == account else { completed(); return }
-        let next = SafariRequest(accountID: account?.id)
+        let route: SafariRequest.Route = automatic ? .webExtension :
+            (local || account?.localOnly == true ? .shareActivity : .shareSettings)
+        let next = SafariRequest(accountID: account?.id, route: route)
         do {
             try Storage.saveRequest(next)
             error = nil

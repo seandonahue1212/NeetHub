@@ -5,7 +5,7 @@ import WidgetKit
 struct HistoryHub: View {
     let account: Connection
     let firstRun: Bool
-    let signIn: () -> Void
+    let signIn: (Bool) -> Void
     let changed: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var records: [HistoricalSolve] = []
@@ -33,10 +33,15 @@ struct HistoryHub: View {
                 }.listRowBackground(Color.clear).listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                 if let message { Section { Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.tint) } }
                 Section {
-                    Button(action: signIn) {
-                        Label("Import all from NeetCode", systemImage: "arrow.down.circle")
+                    Button { signIn(true) } label: {
+                        Label("Import with Google", systemImage: "safari")
                             .font(.headline).padding(.vertical, 6)
                     }
+                    Button { signIn(false) } label: {
+                        Label("Import with GitHub", systemImage: "arrow.down.circle")
+                    }
+                } header: { Text("How do you sign in to NeetCode?") }
+                Section {
                     option(.manual, "Add by date", "Use a problem link and a calendar day", "calendar.badge.plus")
                     option(.paste, "Import a list", "Paste rows or choose a text file", "doc.on.clipboard")
                 } footer: {

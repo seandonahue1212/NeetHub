@@ -4,7 +4,7 @@ An iPhone app and Home Screen widget for NeetCode practice. The GitHub-style hea
 
 <p>
   <img src="Screenshots/Welcome.png" width="265" alt="NeetHub welcome screen">
-  <img src="Screenshots/Google.png" width="265" alt="Automatic Google setup with NeetHub Import">
+  <img src="Screenshots/Google.png" width="265" alt="Google setup without enabling a Safari extension">
   <img src="Screenshots/Activity.png" width="265" alt="Interactive calendar with selected problems">
 </p>
 
@@ -12,18 +12,24 @@ The screenshots use sample data. NeetHub works offline with manual imports. Opti
 
 ## One-time setup
 
-1. Tap **Sign in to NeetCode**. Already using NeetHub? Open **Add past solves → Import all from NeetCode**.
-2. Use the same account you practice with. For **GitHub**, sign in inside NeetHub and keep the app open. For **Google**, tap **I use Google** and follow the steps below. Both routes automatically save accepted solves and request a widget refresh.
-3. If NeetCode already has **Auto-commit on submission** and **Accepted Only** enabled, NeetHub detects the repository. Otherwise the import stays on your device. For automatic updates, enable both options on [NeetCode’s GitHub settings page](https://neetcode.io/profile/github) and run the import again or connect the repository in NeetHub settings. This publishes future solution code to a public GitHub repository. Skip **Sync All Now**.
+1. Choose the way you sign in to NeetCode. Already using NeetHub? Open **Add past solves** and choose your sign-in method.
+2. For **I use GitHub**, sign in inside NeetHub and keep the app open. For **I use Google**, follow the steps below.
+3. For automatic widget updates, enable **Auto-commit on submission** and **Accepted Only** in [NeetCode’s GitHub settings](https://neetcode.io/profile/github). NeetCode publishes future solution code to a public GitHub repository. Skip **Sync All Now**. For private tracking you can import on this device without connecting GitHub.
 4. Touch and hold the Home Screen, tap **Edit → Add Widget** (or **+**), search for **NeetHub**, and choose a size.
 
 ### Sign in with Google
 
-[Google requires a supported browser](https://developers.google.com/identity/protocols/oauth2/policies). NeetHub uses a Safari web extension to import history without the Share sheet.
+[Google requires a supported browser](https://developers.google.com/identity/protocols/oauth2/policies). NeetHub can use your existing Safari sign-in. You don’t need to enable a Safari web extension.
 
-1. Tap **Open extension settings**, enable **NeetHub Import** and allow access to **neetcode.io**. On iOS versions before 26.2, open **Settings → Apps → Safari → Extensions → NeetHub Import** manually. On iOS 17, Safari is directly under Settings.
-2. Return to NeetHub. If the tab doesn’t open automatically, tap **Open NeetCode in Safari**. If your default browser is different, copy the full link into Safari.
-3. Sign in with Google if prompted. Keep the tab open until you see the saved count, then return to NeetHub. If you don’t see the NeetHub message, check site access and restart the import. You can disable the extension once the import finishes. The widget uses GitHub for future updates.
+1. Tap **I use Google** or **Add past solves → Import with Google**, then **Open NeetCode in Safari**. If another browser opens, use Safari for this step. Sign in with Google only if prompted.
+2. On NeetCode’s GitHub settings page, wait for the repository link and **Accepted Only**. Tap **Share → NeetHub** once. Look under **More** if necessary. Leave the sheet open until it finishes, then return to NeetHub. A complete multi-day import started in the app saves automatically. A scan with no accepted solves or only one listed date asks for review.
+3. The widget checks GitHub going forward. You only need to backfill once.
+
+**Already syncing and only want the GitHub dates?** Choose **Use an existing GitHub sync only** on first setup. Enter your public GitHub username and confirm when Accepted Only started. This requires no sign-in or share. It cannot recover solves from before sync or bulk commits. If the app is already connected, new accepted solves update automatically.
+
+**Private history only** is available under **Other import options → Open Daily Activity**. Share that page once from Safari. GitHub sync remains off.
+
+**Prefer to skip the Share sheet?** Under **Other import options**, enable **NeetHub Import** for neetcode.io. NeetHub detects an enabled extension on iOS 26.2 and later. Earlier versions have a manual start button. You can disable the extension after importing.
 
 ### How the scan works
 
@@ -89,7 +95,7 @@ Saving imports requests a widget reload. On-device tracking rolls over at local 
 
 The in-app browser uses a temporary WebKit session. NeetCode and GitHub handle authentication. NeetHub checks the NeetCode page for sign-in status, sync settings and accepted activity. The importer doesn’t read passwords, cookies, tokens or solution code. Closing the import screen ends the session.
 
-The Safari web extension runs only on neetcode.io and www.neetcode.io. NeetHub creates an import request that expires after 30 minutes. The extension checks that request before examining activity and binds it to one Safari tab and profile. After a successful save or cancellation, the request is removed. The extension sends accepted dates and problem IDs to its native component on this iPhone. It never requests access to Google’s sign-in site.
+The optional Safari web extension runs only on neetcode.io and www.neetcode.io. NeetHub creates an import request that expires after 30 minutes. The web extension checks that request before examining activity and binds it to one Safari tab and profile. A Share sheet request is separate and only applies to the matching account and page type. Choosing NeetHub directly in Safari without a matching request still shows a review before saving. After a successful save or cancellation, the request is removed. The extension sends accepted dates and problem IDs to its native component on this iPhone. It never requests access to Google’s sign-in site.
 
 GitHub requests go directly from your device to the [commits API](https://docs.github.com/en/rest/commits/commits#list-commits). The app, widget and both extensions share a local cache of problem IDs, dates and repository settings. The Safari extension passes the standard repository name, scan time, date count, and accepted problem IDs and times to NeetHub. It never reads cookies, passwords, session tokens or solution code. The backfill never writes to GitHub. Private-repository tokens are stored in the shared device-only Keychain. **Disconnecting removes the local connection, token, cache and imported solves.** It leaves your GitHub repository unchanged. Revoke a token separately in GitHub settings.
 

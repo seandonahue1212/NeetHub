@@ -11,9 +11,13 @@ struct RootView: View {
     @State private var connection = Storage.connection
     @State private var history: History?
     @State private var settings = false
-    @State private var guide = false
+    private enum Provider: String, Identifiable {
+        case google, github
+        var id: String { rawValue }
+    }
+    @State private var guide: Provider?
     @State private var manualSetup = false
-    @State private var importAfterHistory = false
+    @State private var importAfterHistory: Provider?
     @State private var completed = false
     @State private var historyOpen = false
     @State private var onboarding = false
@@ -52,7 +56,7 @@ struct RootView: View {
                 } else if busy {
                     ProgressView("Connecting to GitHub…")
                 } else {
-                    Welcome(connect: { guide = true }, local: {
+                    Welcome(connect: { guide = $0 ? .google : .github }, local: {
                         do {
                             try Storage.startLocal()
                             connection = Storage.connection
@@ -67,15 +71,19 @@ struct RootView: View {
                         )) { Button("OK", role: .cancel) {} } message: { Text(error ?? "") }
                 }
             }
-            .sheet(isPresented: $guide, onDismiss: {
+            .sheet(item: $guide, onDismiss: {
                 connection = Storage.connection
                 history = connection.flatMap(Storage.history)
                 now = .now
                 if manualSetup { manualSetup = false; settings = true }
-            }) {
-                NeetCodeImport(account: connection) {
-                    manualSetup = true
-                    guide = false
+            }) { provider in
+                if provider == .google {
+                    GoogleImport(account: connection) { guide = nil }
+                } else {
+                    NeetCodeImport(account: connection) {
+                        manualSetup = true
+                        guide = nil
+                    }
                 }
             }
             .alert("History imported", isPresented: $completed) {
@@ -86,11 +94,11 @@ struct RootView: View {
                      : "Your accepted solves are saved on this iPhone.")
             }
             .sheet(isPresented: $historyOpen, onDismiss: {
-                if importAfterHistory { importAfterHistory = false; guide = true }
+                if let next = importAfterHistory { importAfterHistory = nil; guide = next }
             }) {
                 if let connection {
-                    HistoryHub(account: connection, firstRun: onboarding, signIn: {
-                        importAfterHistory = true
+                    HistoryHub(account: connection, firstRun: onboarding, signIn: { useGoogle in
+                        importAfterHistory = useGoogle ? .google : .github
                         historyOpen = false
                     }) {
                         history = Storage.history(connection)
@@ -121,11 +129,11 @@ struct RootView: View {
         .task(id: phase) {
             guard phase == .active else { return }
             // The Safari extension can finish setup while NeetHub is suspended.
-            if !guide, let latest = Storage.connection, latest != connection {
+            if guide == nil, let latest = Storage.connection, latest != connection {
                 completed = latest.lastBackfill != nil && latest.lastBackfill != connection?.lastBackfill
                 connection = latest
                 settings = false
-                guide = false
+                guide = nil
                 historyOpen = false
                 demo = false
                 error = nil
@@ -214,7 +222,7 @@ struct RootView: View {
 }
 
 struct Welcome: View {
-    let connect: () -> Void
+    let connect: (Bool) -> Void
     let local: () -> Void
     let preview: () -> Void
     var body: some View {
@@ -229,7 +237,7 @@ struct Welcome: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Your NeetCode\nactivity at a glance")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                        Text("Sign in to import your accepted solves automatically. Keep your widget current with GitHub sync.")
+                        Text("How do you sign in to NeetCode? Bring in your accepted solves and keep the widget current with GitHub sync.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(spacing: 10) {
@@ -241,11 +249,13 @@ struct Welcome: View {
                     }
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
-                        Button(action: connect) {
-                            Text("Sign in to NeetCode").frame(maxWidth: .infinity)
+                        Button { connect(true) } label: {
+                            Text("I use Google").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent).controlSize(.large).fontWeight(.semibold)
+                        Button { connect(false) } label: {
+                            Text("I use GitHub").frame(maxWidth: .infinity)
+                        }.buttonStyle(.bordered).controlSize(.large).fontWeight(.semibold)
                         Button("Start without GitHub", action: local).frame(maxWidth: .infinity, minHeight: 44)
-                            .buttonStyle(.bordered).controlSize(.large)
                         Button("Explore sample data", action: preview).frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }

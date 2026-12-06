@@ -84,6 +84,13 @@ private struct SharedHistory: View {
                     throw ActivityReport.Failure.differentAccount
                 }
                 report = result
+                // Choosing NeetHub in Safari completes an import explicitly started in the app.
+                // Keep the review for unrelated shares, empty scans and ambiguous one-day results.
+                if let request = Storage.safariRequest, result.days > 1, !result.rows.isEmpty,
+                   request.matchesShare(account: account?.id, hasRepository: result.repository != nil,
+                                        started: result.start) {
+                    save(result, request: request)
+                }
             case "error":
                 if ["filter","repository"].contains(data["reason"] as? String ?? "") {
                     throw ActivityReport.Failure.filter
@@ -103,6 +110,22 @@ private struct SharedHistory: View {
                 individual = ImportPlan(text: text, existing: Storage.history(account)?.solves ?? [])
             }
         } catch { self.error = error.localizedDescription }
+    }
+
+    @MainActor private func save(_ result: ActivityReport, request: SafariRequest? = nil) {
+        guard !saving else { return }
+        saving = true
+        error = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await Storage.importActivity(result, expected: account, request: request)
+                if let request { Storage.endRequest(request.id) }
+                WidgetCenter.shared.reloadAllTimelines()
+                saved = true
+                if request != nil { finish() }
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func confirmation(_ result: ActivityReport) -> some View {
@@ -132,18 +155,7 @@ private struct SharedHistory: View {
             }
             if let error { Text(error).foregroundStyle(.red) }
             Section {
-                Button {
-                    saving = true
-                    error = nil
-                    Task {
-                        defer { saving = false }
-                        do {
-                            try await Storage.importActivity(result, expected: account)
-                            WidgetCenter.shared.reloadAllTimelines()
-                            saved = true
-                        } catch { self.error = error.localizedDescription }
-                    }
-                } label: {
+                Button { save(result) } label: {
                     HStack {
                         if saving { ProgressView() }
                         Text(saving ? "Saving…" : (account == nil ? "Finish setup" : "Import history")).bold()

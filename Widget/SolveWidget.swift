@@ -44,21 +44,29 @@ struct Provider: TimelineProvider {
 
 struct WidgetContent: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.widgetContentMargins) private var margins
     let entry: Entry
 
     var body: some View {
         Group {
             if let month = entry.month {
-                WidgetFace(month: month, small: family == .systemSmall, stale: entry.stale)
+                if family == .systemSmall {
+                    ContributionGrid(month: month, tinted: renderingMode != .fullColor, stale: entry.stale)
+                } else {
+                    WidgetFace(month: month, stale: entry.stale).padding(margins)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Mark().frame(width: 32)
                     Text("SolveGrid").font(.headline)
                     Text(entry.stale ? "Open the app to retry sync." : "Open the app to connect GitHub.")
                         .font(.caption)
-                }.foregroundStyle(.white)
+                }.foregroundStyle(.white).padding(margins)
             }
-        }.containerBackground(for: .widget) { Palette.pine }
+        }.containerBackground(for: .widget) {
+            family == .systemSmall ? ContributionGrid.background : Palette.pine
+        }
     }
 }
 
@@ -66,8 +74,9 @@ struct WidgetContent: View {
 struct SolveWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SolveGrid.Activity", provider: Provider()) { WidgetContent(entry: $0) }
+            .contentMarginsDisabled()
             .configurationDisplayName("NeetCode activity")
-            .description("Your last 30 days of solves. The outlined square is today.")
+            .description("See seven weeks of daily solves or a 30-day summary with your streak.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

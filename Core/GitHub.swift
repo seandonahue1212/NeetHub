@@ -56,10 +56,10 @@ struct GitHub {
         var ignored = false
         let iso = ISO8601DateFormatter()
         var end = now
-        // Only fetch older months when the streak reaches the start of the window.
+        // Cover the entire small widget. Fetch earlier windows only for an unbroken streak.
         var requests = 0
         while true {
-            let start = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: end))!
+            let start = calendar.date(byAdding: .day, value: 1 - Month.gridCapacity, to: calendar.startOfDay(for: end))!
             var page = 1
             while true {
                 try Task.checkCancellation()
@@ -99,7 +99,7 @@ struct GitHub {
                 page += 1
             }
             let window = Month(solves, now: end, calendar: calendar)
-            let required = end == now && window.today.count == 0 ? 29 : 30
+            let required = Month.gridCapacity - (end == now && window.today.count == 0 ? 1 : 0)
             if window.streak < required { break }
             end = start.addingTimeInterval(-1)
         }

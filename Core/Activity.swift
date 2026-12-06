@@ -31,6 +31,9 @@ struct Day: Identifiable {
 
 struct Month {
     let days: [Day]
+    // Six complete weeks and the current week, from Sunday through today.
+    static let gridCapacity = 7 * 7
+    let contributionDays: [Day]
     let streak: Int
     var total: Int { days.reduce(0) { $0 + $1.count } }
     var active: Int { days.filter { $0.count > 0 }.count }
@@ -46,10 +49,14 @@ struct Month {
         for solve in solves where solve.date <= now {
             byDate[calendar.startOfDay(for: solve.date), default: []].insert(solve.slug)
         }
-        let series = (-29...0).map { n -> Day in
+        let dayOfWeek = calendar.component(.weekday, from: end) - 1
+        let first = -(Self.gridCapacity - 7 + dayOfWeek)
+        let grid = (first...0).map { n -> Day in
             let day = shift(n)
             return Day(date: day, problems: byDate[day]?.sorted() ?? [])
         }
+        contributionDays = grid
+        let series = Array(grid.suffix(30))
         days = series
         offset = (calendar.component(.weekday, from: series[0].date) + 5) % 7
         // Give the user the rest of today to keep yesterday's streak going.

@@ -55,44 +55,70 @@ struct MiniGrid: View {
     }
 }
 
+/// GitHub-style weeks run down columns, with no cells after today.
+struct ContributionGrid: View {
+    let month: Month
+    let tinted: Bool
+    var stale = false
+    @Environment(\.displayScale) private var scale
+
+    private static let opacity = [0.10, 0.25, 0.50, 0.75, 1.0]
+    static let background = Color(white: 11.0 / 255)
+    private static let gray = [21, 37, 64, 90, 117]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = min(proxy.size.width, proxy.size.height)
+            // Seven squares separated by six gaps, each a quarter of a square.
+            let pitch = width / 6.8
+            let side = snap(pitch * 0.8)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(month.contributionDays.enumerated()), id: \.element.id) { index, day in
+                    let level = min(day.count, 4)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(tinted ? Color.white : Color(white: Double(Self.gray[level]) / 255))
+                        // Tinted Home Screens replace opaque colors. Encode intensity in alpha.
+                        .opacity(tinted ? Self.opacity[level] : 1)
+                        .frame(width: side, height: side)
+                        .offset(x: snap(CGFloat(index / 7) * pitch),
+                                y: snap(CGFloat(index % 7) * pitch))
+                }
+            }
+            .frame(width: width, height: width, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        }
+        .padding(16)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("NeetCode. \(month.contributionDays.reduce(0) { $0 + $1.count }) solves in \(month.contributionDays.count) days. \(month.today.count) today. \(stale ? "Sync failed." : "")")
+    }
+
+    private func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+}
+
 struct WidgetFace: View {
     let month: Month
-    var small = false
     var stale = false
 
     var body: some View {
-        Group {
-            if small {
-                VStack(spacing: 5) {
-                    HStack(spacing: 4) {
-                        Mark().frame(width: 17)
-                        Text("NeetCode").font(.system(size: 13, weight: .semibold, design: .rounded))
-                        Spacer(minLength: 2)
-                        if stale { Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.orange) }
-                        Text("\(month.total)").bold().foregroundStyle(Palette.mint)
-                    }.lineLimit(1).minimumScaleFactor(0.65)
-                    MiniGrid(month: month)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Mark().frame(width: 21)
+                    Text("NeetCode").font(.system(size: 16, weight: .semibold, design: .rounded))
                 }
-            } else {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Mark().frame(width: 21)
-                            Text("NeetCode").font(.system(size: 16, weight: .semibold, design: .rounded))
-                        }
-                        Spacer(minLength: 2)
-                        Text("\(month.total)").font(.system(size: 40, weight: .bold, design: .rounded))
-                        Text("Solves in 30 days").font(.system(size: 13)).foregroundStyle(.white.opacity(0.78))
-                        Spacer(minLength: 3)
-                        Label(stale ? "Check sync" : "\(month.streak)-day streak",
-                              systemImage: stale ? "exclamationmark.circle.fill" : "flame.fill")
-                            .foregroundStyle(Palette.orange).font(.system(size: 13, weight: .semibold))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                    MiniGrid(month: month).frame(maxWidth: .infinity)
-                }
+                Spacer(minLength: 2)
+                Text("\(month.total)").font(.system(size: 40, weight: .bold, design: .rounded))
+                Text("Solves in 30 days").font(.system(size: 13)).foregroundStyle(.white.opacity(0.78))
+                Spacer(minLength: 3)
+                Label(stale ? "Check sync" : "\(month.streak)-day streak",
+                      systemImage: stale ? "exclamationmark.circle.fill" : "flame.fill")
+                    .foregroundStyle(Palette.orange).font(.system(size: 13, weight: .semibold))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            MiniGrid(month: month).frame(maxWidth: .infinity)
         }
         .foregroundStyle(.white)
         .accessibilityElement(children: .ignore)

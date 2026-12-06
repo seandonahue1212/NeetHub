@@ -1,6 +1,6 @@
 # SolveGrid
 
-An iPhone app and Home Screen widget for the last 30 days of NeetCode practice. Tap a day to see its problems. Small and medium widgets show your heatmap, and the medium widget adds your streak. Built with SwiftUI and WidgetKit for iOS 17 or later.
+An iPhone app and Home Screen widget for NeetCode practice. The small widget shows a GitHub-style grid of seven weeks. The medium widget and app show 30 days of activity and your streak. Tap any day in the app to see its problems. Built with SwiftUI and WidgetKit for iOS 17 or later.
 
 <p>
   <img src="Screenshots/Welcome.png" width="265" alt="SolveGrid welcome screen and medium widget preview">
@@ -33,7 +33,8 @@ Pull down in the app to refresh. The widget requests updates about every 30 minu
 
 ## How counting works
 
-- The calendar runs Monday through Sunday and includes today plus the preceding 29 local calendar days. The widget outlines today. Brighter tiles mean more solves, up to four or more.
+- The small widget reads down each column from Sunday to Saturday. It shows six full weeks and the current week through today. Future cells are blank. The five shades represent 0, 1, 2, 3 or 4+ solves. In tinted mode, iOS supplies the color.
+- The app and medium widget use Monday-first weeks and include today plus the preceding 29 local calendar days. The medium widget outlines today.
 - A commit such as `Add: binary-search - submission-2` counts once per problem per day, using its author timestamp in your current time zone. Solving the same problem on another day counts again.
 - A streak can exceed 30 days. Yesterday’s streak remains active until the end of today.
 - Commit messages omit the verdict. If you sync all attempts, wrong answers can count too. Manually synced submissions can appear on their sync date. Changing the filter won’t correct older commits.

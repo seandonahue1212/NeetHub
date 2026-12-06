@@ -38,6 +38,32 @@ final class SolveGridTests: XCTestCase {
         XCTAssertEqual(month.rows, 6)
         XCTAssertEqual(month.offset, 6)
     }
+    func testContributionGridMatchesSundayReference() {
+        let now = date("2026-12-06T17:19:00Z")
+        let first = date("2026-10-25T04:00:00Z")
+        let month = Month([Solve("old", first), Solve("earlier", first.addingTimeInterval(-1)),
+                           Solve("today", now), Solve("today", now)], now: now, calendar: calendar)
+        XCTAssertEqual(month.contributionDays.count, 43)
+        XCTAssertEqual(month.contributionDays.first?.date, first)
+        XCTAssertEqual(month.contributionDays.first?.problems, ["old"])
+        XCTAssertEqual(month.contributionDays[42].problems, ["today"])
+        XCTAssertEqual(month.total, 1)
+        XCTAssertEqual(month.days.count, 30)
+        for (index, day) in month.contributionDays.enumerated() {
+            XCTAssertEqual(calendar.component(.weekday, from: day.date), index % 7 + 1)
+        }
+    }
+
+    func testSaturdayFillsGridAndSundayRollsToNewColumn() {
+        let saturday = date("2026-03-08T04:59:59Z")
+        let before = Month([], now: saturday, calendar: calendar)
+        let after = Month([], now: saturday.addingTimeInterval(1), calendar: calendar)
+        XCTAssertEqual(before.contributionDays.count, 49)
+        XCTAssertEqual(after.contributionDays.count, 43)
+        XCTAssertEqual(before.contributionDays[7].date, after.contributionDays[0].date)
+        XCTAssertEqual(before.today.date, after.contributionDays[41].date)
+    }
+
     func testWindowAndGraceDay() {
         let now = date("2026-11-02T23:00:00Z")
         let solves = (1...35).map { Solve("same", calendar.date(byAdding: .day, value: -$0, to: now)!) }
@@ -79,14 +105,14 @@ final class SolveGridTests: XCTestCase {
         let client = GitHub { request in
             calls += 1
             XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
-            let rows = (calls == 1 ? 0..<30 : 30..<32).map { i in
+            let rows = (calls == 1 ? 0..<49 : 49..<52).map { i in
                 self.record("Add: binary-search - submission-5",self.calendar.date(byAdding: .day,value: -i,to: now)!)
             }
             return self.response(request, "[" + rows.joined(separator: ",") + "]")
         }
         let data = try await client.fetch(repo, token: nil, now: now, calendar: calendar)
         XCTAssertEqual(calls,2)
-        XCTAssertEqual(Month(data.solves, now: now, calendar: calendar).streak,32)
+        XCTAssertEqual(Month(data.solves, now: now, calendar: calendar).streak,52)
     }
     func testNetworkErrors() async throws {
         for code in [401,403,404,429,500,200] {

@@ -4,13 +4,13 @@ enum SyncError: LocalizedError {
     case invalidRepo, credentials, access, missing, limited, service, storage, tooMany
     var errorDescription: String? {
         switch self {
-        case .invalidRepo: return "Enter owner/repository or a GitHub repository URL."
+        case .invalidRepo: return "Enter a GitHub username, owner/repository or a full GitHub repository link."
         case .credentials: return "GitHub rejected the token. Check its value and expiration."
         case .access: return "GitHub denied access. Give the token read access to this repository’s contents."
-        case .missing: return "Repository unavailable. Check its name and add a read-only token if it’s private."
+        case .missing: return "Repository unavailable. Check your GitHub username and NeetCode sync settings. If the repository is private, add a read-only token."
         case .limited: return "GitHub’s request limit was reached. Try again later."
         case .service: return "GitHub didn’t return a usable commit history. Try again later."
-        case .storage: return "Unable to access shared storage. Check App Groups for both targets in Xcode."
+        case .storage: return "Couldn’t access NeetHub’s storage. Unlock your iPhone and try again."
         case .tooMany: return "Too many commits to sync safely. Use a dedicated NeetCode repository."
         }
     }
@@ -18,6 +18,13 @@ enum SyncError: LocalizedError {
 
 struct Repository: Codable, Equatable {
     let name: String
+    static let onDevice = Repository()
+    private init() { name = "" }
+
+    static func fromSetup(_ input: String) throws -> Repository {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try Repository(value.contains("/") ? value : value + "/neetcode-submissions")
+    }
 
     init(_ input: String) throws {
         var value = input.trimmingCharacters(in: .whitespacesAndNewlines)

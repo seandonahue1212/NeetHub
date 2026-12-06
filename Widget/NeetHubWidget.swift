@@ -5,13 +5,14 @@ struct Entry: TimelineEntry {
     let date: Date
     let month: Month?
     var stale = false
+    var localOnly = false
 }
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, month: .sample()) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
         if let account = Storage.connection, let cached = Storage.history(account) {
-            completion(Entry(date: .now, month: Month(cached.solves)))
+            completion(Entry(date: .now, month: Month(cached.solves), localOnly: !account.canSync))
         } else {
             completion(context.isPreview ? placeholder(in: context) : Entry(date: .now, month: nil))
         }
@@ -25,7 +26,7 @@ struct Provider: TimelineProvider {
             }
             var cache = Storage.history(account)
             var stale = false
-            if RefreshPolicy.needsSync(cache, at: .now, after: RefreshPolicy.widgetCooldown) {
+            if account.canSync, RefreshPolicy.needsSync(cache, at: .now, after: RefreshPolicy.widgetCooldown) {
                 do { cache = try await Storage.refresh(account) } catch { stale = true }
             }
             guard Storage.connection == account else {
@@ -35,10 +36,10 @@ struct Provider: TimelineProvider {
             let now = Date.now
             let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end
             let entries = [now, midnight].map { date in
-                Entry(date: date, month: cache.map { Month($0.solves, now: date) }, stale: stale)
+                Entry(date: date, month: cache.map { Month($0.solves, now: date) }, stale: stale, localOnly: !account.canSync)
             }
             let delay = RefreshPolicy.delay(for: cache, now: now, failed: stale)
-            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(delay))))
+            completion(Timeline(entries: entries, policy: .after(!account.canSync ? midnight : now.addingTimeInterval(delay))))
         }
     }
 }
@@ -52,19 +53,22 @@ struct WidgetContent: View {
     var body: some View {
         Group {
             if let month = entry.month {
-                Button(intent: RefreshNeetHubIntent()) {
-                    ContributionGrid(month: month, tinted: renderingMode != .fullColor,
-                                     wide: family == .systemMedium, stale: entry.stale)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Refreshes your NeetCode activity from GitHub.")
-                .padding(16)
+                let grid = ContributionGrid(month: month, tinted: renderingMode != .fullColor,
+                                            wide: family == .systemMedium, stale: entry.stale)
+                Group {
+                    if entry.localOnly {
+                        grid
+                    } else {
+                        Button(intent: RefreshNeetHubIntent()) { grid.contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Refreshes your NeetCode activity from GitHub.")
+                    }
+                }.padding(16)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Mark().frame(width: 32)
                     Text("NeetHub").font(.headline)
-                    Text(entry.stale ? "Open the app to retry sync." : "Open the app to connect GitHub.")
+                    Text(entry.stale ? "Open the app to retry sync." : "Open NeetHub to get started.")
                         .font(.caption)
                 }.foregroundStyle(.white).padding(margins)
             }
@@ -81,7 +85,7 @@ struct NeetHubWidget: Widget {
         StaticConfiguration(kind: "SolveGrid.Activity", provider: Provider()) { WidgetContent(entry: $0) }
             .contentMarginsDisabled()
             .configurationDisplayName("NeetHub")
-            .description("Tap the heatmap to check GitHub for new solves without opening NeetHub.")
+            .description("Track your accepted solves. With GitHub connected, tap to refresh.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

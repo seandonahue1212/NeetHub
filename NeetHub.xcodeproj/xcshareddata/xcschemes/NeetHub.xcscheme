@@ -3,7 +3,11 @@
 <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
 <BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000038" BuildableName="NeetHub.app" BlueprintName="NeetHub" ReferencedContainer="container:NeetHub.xcodeproj"/></BuildActionEntry></BuildActionEntries>
 </BuildAction>
-<TestAction buildConfiguration="Debug"/>
+<TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB">
+  <Testables><TestableReference skipped="NO">
+    <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000096" BuildableName="NeetHubUITests.xctest" BlueprintName="NeetHubUITests" ReferencedContainer="container:NeetHub.xcodeproj"/>
+  </TestableReference></Testables>
+</TestAction>
 <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0"><BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000038" BuildableName="NeetHub.app" BlueprintName="NeetHub" ReferencedContainer="container:NeetHub.xcodeproj"/></BuildableProductRunnable></LaunchAction>
 <ProfileAction buildConfiguration="Release"><BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000038" BuildableName="NeetHub.app" BlueprintName="NeetHub" ReferencedContainer="container:NeetHub.xcodeproj"/></BuildableProductRunnable></ProfileAction>
 <AnalyzeAction buildConfiguration="Debug"/><ArchiveAction buildConfiguration="Release"/>

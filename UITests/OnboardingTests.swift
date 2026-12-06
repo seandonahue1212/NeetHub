@@ -1,0 +1,58 @@
+import XCTest
+
+final class OnboardingTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+    private func tap(_ title: String) {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 6), title)
+        button.tap()
+    }
+
+    func testNewUserAndDatedImport() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Use an iPhone simulator for the sample import.")
+        #else
+        continueAfterFailure = false
+        app.launch()
+        try XCTSkipUnless(app.buttons["Start without GitHub"].waitForExistence(timeout: 5),
+                          "Use a fresh simulator install, without an existing account.")
+        tap("Set up GitHub sync")
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+        capture("GitHub")
+        tap("Cancel")
+        tap("Start without GitHub")
+        XCTAssertTrue(app.staticTexts["Bring in past solves"].waitForExistence(timeout: 5))
+        capture("History")
+        tap("Skip for now")
+        tap("Add past solves")
+        tap("Import a list")
+        let text = app.textViews.firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText("binary-search,2025-12-08,Accepted\nbinary-search,2025-12-08,Accepted\nanagram-groups,2025-12-09,Wrong Answer\ntwo-integer-sum,2025-12-07,Accepted\nmissing-verdict,2025-12-06")
+        if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
+        if !app.buttons["Review dates"].isHittable { app.swipeUp() }
+        tap("Review dates")
+        XCTAssertTrue(app.buttons["Add 2 solves"].waitForExistence(timeout: 6))
+        capture("Review")
+        tap("Add 2 solves")
+        XCTAssertTrue(app.staticTexts["Added 2 solves"].waitForExistence(timeout: 6))
+        tap("Done")
+        app.terminate()
+        app.launch()
+        tap("Add past solves")
+        tap("Imported solves")
+        XCTAssertTrue(app.staticTexts["binary-search"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["two-integer-sum"].exists)
+        XCTAssertFalse(app.staticTexts["anagram-groups"].exists)
+        capture("Imported")
+        #endif
+    }
+}

@@ -20,6 +20,13 @@ struct History: Codable {
     let solves: [Solve]
     let synced: Date
     let ignoredImports: Bool
+
+    // NeetCode commits have no verdict. Only use the period covered by a
+    // confirmed Accepted only filter, including when reading older caches.
+    func acceptedCommits(since start: Date?) -> [Solve] {
+        guard let start else { return [] }
+        return solves.filter { $0.date >= start }
+    }
 }
 
 /// WidgetKit treats these as the earliest requested reload times.
@@ -72,7 +79,7 @@ struct Month {
         func shift(_ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: end)! }
         var byDate = [Date: Set<String>]()
         for solve in solves where solve.date <= now {
-            byDate[calendar.startOfDay(for: solve.date), default: []].insert(solve.slug)
+            byDate[calendar.startOfDay(for: solve.date), default: []].insert(solve.slug.lowercased())
         }
         let dayOfWeek = calendar.component(.weekday, from: end) - 1
         let first = -(Self.gridCapacity - 7 + dayOfWeek)

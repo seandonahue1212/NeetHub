@@ -11,6 +11,9 @@ struct RootView: View {
     @State private var connection = Storage.connection
     @State private var history: History?
     @State private var settings = false
+    @State private var historyOpen = false
+    @State private var onboarding = false
+    @State private var showAfterSetup = false
     #if DEBUG
     @State private var demo = ProcessInfo.processInfo.arguments.contains("-demo")
     #else
@@ -27,7 +30,9 @@ struct RootView: View {
                 if demo || connection != nil {
                     Dashboard(month: demo ? .sample(now: now) : Month(history?.solves ?? [], now: now),
                               history: history, demo: demo, error: error, busy: busy,
-                              configure: { settings = true }, refresh: { await refresh() })
+                              localOnly: connection?.localOnly == true,
+                              needsConfirmation: connection?.localOnly == false && connection?.canSync == false,
+                              configure: { settings = true }, openHistory: { onboarding = false; historyOpen = true }, refresh: { await refresh() })
                         .toolbar {
                             if demo {
                                 ToolbarItem(placement: .topBarLeading) {
@@ -43,14 +48,38 @@ struct RootView: View {
                 } else if busy {
                     ProgressView("Connecting to GitHub…")
                 } else {
-                    Welcome(connect: { settings = true }, preview: { demo = true })
+                    Welcome(connect: { settings = true }, local: {
+                        do {
+                            try Storage.startLocal()
+                            connection = Storage.connection
+                            history = connection.flatMap(Storage.history)
+                            WidgetCenter.shared.reloadAllTimelines()
+                            onboarding = true
+                            historyOpen = true
+                        } catch { self.error = error.localizedDescription }
+                    }, preview: { demo = true })
                         .alert("Couldn’t connect", isPresented: Binding(
                             get: { error != nil }, set: { if !$0 { error = nil } }
                         )) { Button("OK", role: .cancel) {} } message: { Text(error ?? "") }
                 }
             }
-            .sheet(isPresented: $settings) {
+            .sheet(isPresented: $historyOpen) {
+                if let connection {
+                    HistoryHub(account: connection, firstRun: onboarding) {
+                        history = Storage.history(connection)
+                        now = .now
+                    }
+                }
+            }
+            .sheet(isPresented: $settings, onDismiss: {
+                if showAfterSetup {
+                    showAfterSetup = false
+                    onboarding = true
+                    historyOpen = true
+                }
+            }) {
                 Setup(account: connection) {
+                    showAfterSetup = connection == nil && Storage.connection != nil
                     demo = false
                     error = nil
                     connection = Storage.connection
@@ -67,7 +96,7 @@ struct RootView: View {
             await connectOnFirstLaunch()
             now = .now
             history = connection.flatMap(Storage.history)
-            if RefreshPolicy.needsSync(history, at: now, after: RefreshPolicy.foregroundCooldown) {
+            if connection?.canSync == true && RefreshPolicy.needsSync(history, at: now, after: RefreshPolicy.foregroundCooldown) {
                 await refresh()
             }
             while !Task.isCancelled {
@@ -79,7 +108,7 @@ struct RootView: View {
                     error = nil
                 }
                 let delay = RefreshPolicy.delay(for: history, now: now, failed: error != nil)
-                if error == nil && RefreshPolicy.needsSync(history, at: now, after: delay) {
+                if connection?.canSync == true && error == nil && RefreshPolicy.needsSync(history, at: now, after: delay) {
                     await refresh()
                 }
             }
@@ -92,10 +121,19 @@ struct RootView: View {
         attemptedSetup = true
         let environment = ProcessInfo.processInfo.environment
         guard let name = environment["NEETHUB_PUBLIC_REPOSITORY"] ?? environment["SOLVEGRID_PUBLIC_REPOSITORY"] else { return }
-        if let connection {
-            let matches = (try? Repository(name)) == connection.repo
-            let cache = Storage.history(connection)
-            print("NeetHub existing repository matches: \(matches). Cache verified: \(cache != nil).")
+        let cutoff = environment["NEETHUB_ACCEPTED_SINCE"].flatMap { ISO8601DateFormatter().date(from: $0) }
+            .flatMap { $0 <= Date.now ? $0 : nil }
+        if let account = connection {
+            let matches = (try? Repository(name)) == account.repo
+            if matches, account.acceptedSince == nil, let cutoff {
+                do {
+                    try Storage.confirmFilter(account, since: cutoff)
+                    connection = Storage.connection
+                    WidgetCenter.shared.reloadAllTimelines()
+                } catch { self.error = error.localizedDescription }
+            }
+            let cache = connection.flatMap(Storage.history)
+            print("NeetHub existing repository matches: \(matches). Cache verified: \(cache != nil). Filter confirmed: \(connection?.canSync == true).")
             return
         }
         guard !demo, !settings else { return }
@@ -107,9 +145,9 @@ struct RootView: View {
             let result = try await GitHub().fetch(repo, token: nil)
             try Task.checkCancellation()
             guard Storage.connection == nil else { return }
-            try Storage.connect(repo, token: nil, history: result)
+            try Storage.connect(repo, token: nil, history: result, acceptedSince: cutoff)
             connection = Storage.connection
-            history = result
+            history = connection.flatMap(Storage.history)
             WidgetCenter.shared.reloadAllTimelines()
             print("NeetHub setup completed. Cache verified: \(connection.flatMap(Storage.history) != nil)")
         } catch {
@@ -122,7 +160,7 @@ struct RootView: View {
     }
 
     @MainActor private func refresh() async {
-        guard let account = connection, !busy else { return }
+        guard let account = connection, account.canSync, !busy else { return }
         busy = true
         defer { busy = false }
         do {
@@ -140,6 +178,7 @@ struct RootView: View {
 
 struct Welcome: View {
     let connect: () -> Void
+    let local: () -> Void
     let preview: () -> Void
     var body: some View {
         GeometryReader { geo in
@@ -153,7 +192,7 @@ struct Welcome: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Your NeetCode\nactivity at a glance")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                        Text("See up to 16 weeks of solves on your Home Screen, updated from GitHub.")
+                        Text("Track up to 16 weeks of accepted solves. Sync with GitHub or keep your history on this iPhone.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(spacing: 10) {
@@ -166,8 +205,10 @@ struct Welcome: View {
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
                         Button(action: connect) {
-                            Text("Connect GitHub repository").frame(maxWidth: .infinity)
+                            Text("Set up GitHub sync").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent).controlSize(.large).fontWeight(.semibold)
+                        Button("Start without GitHub", action: local).frame(maxWidth: .infinity, minHeight: 44)
+                            .buttonStyle(.bordered).controlSize(.large)
                         Button("Explore sample data", action: preview).frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }

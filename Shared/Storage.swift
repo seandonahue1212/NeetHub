@@ -6,6 +6,10 @@ struct Connection: Codable, Equatable {
     let id: UUID
     let repo: Repository
     let usesToken: Bool
+    var acceptedSince: Date?
+    var canSync: Bool { !localOnly && acceptedSince != nil }
+    var localOnly: Bool { repo == .onDevice }
+    var archive: String { id.uuidString + "-history.json" }
 }
 
 enum Storage {
@@ -26,7 +30,54 @@ enum Storage {
     }
 
     static var connection: Connection? { read("connection.json") }
-    static func history(_ account: Connection) -> History? { read(account.id.uuidString) }
+    static func imports(_ account: Connection) -> [HistoricalSolve] { read(account.archive) ?? [] }
+
+    // The network cache can be replaced at any time. Keep personal history separate.
+    static func history(_ account: Connection) -> History? {
+        guard let remote: History = read(account.id.uuidString) else { return nil }
+        let local = imports(account).compactMap { $0.solve() }
+        return History(solves: remote.acceptedCommits(since: account.acceptedSince) + local, synced: remote.synced, ignoredImports: remote.ignoredImports)
+    }
+
+    static func startLocal() throws {
+        guard connection == nil else { throw SyncError.storage }
+        try connect(.onDevice, token: nil, history: History(solves: [], synced: .now, ignoredImports: false))
+    }
+
+    static func editImports(_ account: Connection, change: (inout [HistoricalSolve]) -> Void) throws {
+        guard let url = folder?.appendingPathComponent(account.archive) else { throw SyncError.storage }
+        var failure: NSError?
+        var result: Result<Void, Error>?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &failure) { _ in
+            result = Result {
+                guard connection == account else { throw SyncError.storage }
+                var rows: [HistoricalSolve] = []
+                if FileManager.default.fileExists(atPath: url.path) {
+                    rows = try JSONDecoder().decode([HistoricalSolve].self, from: Data(contentsOf: url))
+                }
+                change(&rows)
+                try write(rows, file: account.archive)
+            }
+        }
+        if let failure { throw failure }
+        guard let result else { throw SyncError.storage }
+        try result.get()
+    }
+
+    static func add(_ candidates: [HistoricalSolve], to account: Connection) throws -> Int {
+        var added = 0
+        try editImports(account) { rows in
+            let remote: History? = read(account.id.uuidString)
+            let solves = (remote?.acceptedCommits(since: account.acceptedSince) ?? []) + rows.compactMap { $0.solve() }
+            var known = Set(solves.map { $0.slug.lowercased() + "|" + HistoricalSolve.dayString($0.date) })
+            for row in candidates {
+                guard let solve = row.solve(), solve.date <= Date.now else { continue }
+                let key = row.slug + "|" + HistoricalSolve.dayString(solve.date)
+                if known.insert(key).inserted { rows.append(row); added += 1 }
+            }
+        }
+        return added
+    }
 
     private static func query(_ account: Connection) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -50,12 +101,13 @@ enum Storage {
         SecItemDelete(query(account) as CFDictionary)
         if let url = folder?.appendingPathComponent(account.id.uuidString) {
             try? FileManager.default.removeItem(at: url)
+            if let folder { try? FileManager.default.removeItem(at: folder.appendingPathComponent(account.archive)) }
         }
     }
 
-    static func connect(_ repo: Repository, token: String?, history: History) throws {
+    static func connect(_ repo: Repository, token: String?, history: History, acceptedSince: Date? = nil) throws {
         let old = connection
-        let account = Connection(id: UUID(), repo: repo, usesToken: token != nil)
+        let account = Connection(id: UUID(), repo: repo, usesToken: token != nil, acceptedSince: acceptedSince)
         if let token {
             var q = query(account)
             q[kSecValueData as String] = Data(token.utf8)
@@ -63,6 +115,16 @@ enum Storage {
             guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw SyncError.storage }
         }
         do {
+            if let old, let folder {
+                let source = folder.appendingPathComponent(old.archive)
+                if FileManager.default.fileExists(atPath: source.path) {
+                    let records = try JSONDecoder().decode([HistoricalSolve].self, from: Data(contentsOf: source))
+                    guard records.isEmpty || old.localOnly || old.repo.name.lowercased() == repo.name.lowercased() else {
+                        throw HistoryError.switchAccount
+                    }
+                    try write(records, file: account.archive)
+                }
+            }
             try write(history, file: account.id.uuidString)
             try write(account, file: "connection.json")
         } catch {
@@ -72,6 +134,20 @@ enum Storage {
         if let old { clear(old) }
     }
 
+    static func pauseFilter(_ account: Connection) throws {
+        guard connection == account else { throw SyncError.storage }
+        var updated = account
+        updated.acceptedSince = nil
+        try write(updated, file: "connection.json")
+    }
+
+    static func confirmFilter(_ account: Connection, since date: Date) throws {
+        guard connection == account, !account.localOnly, date <= .now else { throw SyncError.storage }
+        var updated = account
+        updated.acceptedSince = date
+        try write(updated, file: "connection.json")
+    }
+
     static func disconnect() throws {
         guard let account = connection, let folder else { throw SyncError.storage }
         try FileManager.default.removeItem(at: folder.appendingPathComponent("connection.json"))
@@ -79,12 +155,16 @@ enum Storage {
     }
 
     static func refresh(_ account: Connection) async throws -> History {
+        if !account.canSync {
+            guard let stored = history(account) else { throw SyncError.storage }
+            return stored
+        }
         let result = try await GitHub().fetch(account.repo, token: token(account))
         try Task.checkCancellation()
         guard connection == account else { throw CancellationError() }
         if let cached = history(account), cached.synced > result.synced { return cached }
         try write(result, file: account.id.uuidString)
-        return result
+        return history(account) ?? result
     }
 }
 
@@ -101,5 +181,12 @@ struct RefreshNeetHubIntent: AppIntent {
             _ = try await Storage.refresh(account)
         }
         return .result()
+    }
+}
+
+enum HistoryError: LocalizedError {
+    case switchAccount
+    var errorDescription: String? {
+        "You have imported solves in this repository. Remove them or disconnect before switching repositories."
     }
 }

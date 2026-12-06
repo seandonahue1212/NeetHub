@@ -6,7 +6,10 @@ struct Dashboard: View {
     let demo: Bool
     let error: String?
     let busy: Bool
+    let localOnly: Bool
+    let needsConfirmation: Bool
     let configure: () -> Void
+    let openHistory: () -> Void
     let refresh: () async -> Void
     @State private var selected: Date?
     @State private var help = false
@@ -15,6 +18,14 @@ struct Dashboard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                if needsConfirmation && !demo {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("GitHub counting is paused").font(.headline)
+                        Text("Confirm when you enabled Accepted only on NeetCode. Until then, only confirmed imports count.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button("Check sync settings", action: configure)
+                    }
+                }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.callout)
                 }
@@ -23,6 +34,10 @@ struct Dashboard: View {
                     else { Button("Retry sync") { Task { await refresh() } } }
                 } else {
                     CalendarPanel(month: month, day: day) { selected = $0 }
+                    if !demo {
+                        Button("Add past solves", systemImage: "calendar.badge.plus", action: openHistory)
+                            .font(.headline).frame(minHeight: 44)
+                    }
                     DayList(day: day)
                     if demo {
                         Button("Connect your repository", action: configure)
@@ -32,12 +47,16 @@ struct Dashboard: View {
                             Text("Bulk imports were excluded because their original solve dates are unavailable.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
-                        HStack {
-                            Text("Synced \(history.synced, style: .relative) ago")
-                                .font(.footnote).foregroundStyle(.secondary)
-                            Spacer()
-                            if busy { ProgressView() }
-                            else { Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } } }
+                        if localOnly {
+                            Button("Set up GitHub sync", systemImage: "arrow.triangle.2.circlepath", action: configure)
+                        } else if !needsConfirmation {
+                            HStack {
+                                Text("Synced \(history.synced, style: .relative) ago")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                if busy { ProgressView() }
+                                else { Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } } }
+                            }
                         }
                         Button("Add the Home Screen widget", systemImage: "plus.square.on.square") { help = true }
                             .alert("Add NeetHub", isPresented: $help) {
@@ -131,7 +150,7 @@ struct DayList: View {
                 Text(day.count == 1 ? "1 solve" : "\(day.count) solves").font(.subheadline).foregroundStyle(.secondary)
             }
             if day.problems.isEmpty {
-                Text("No synced solves for this day.").foregroundStyle(.secondary)
+                Text("No accepted solves for this day.").foregroundStyle(.secondary)
             }
             ForEach(day.problems, id: \.self) { slug in
                 HStack(spacing: 12) {

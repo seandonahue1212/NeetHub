@@ -10,32 +10,60 @@ struct Setup: View {
     @State private var error: String?
     @State private var confirm = false
     @State private var keepToken = false
+    @State private var advanced = false
+    @State private var confirmed = false
+    @State private var cutoff = Date.now
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Link("Open NeetCode GitHub settings", destination: URL(string: "https://neetcode.io/profile/github")!)
-                    Text("Enable auto-commit and choose “Accepted only”. Use the repository NeetCode creates for your solutions.")
-                    Text("Bulk imports are skipped because they don’t include individual solve dates.")
+                    Text("Connect GitHub on NeetCode, turn on auto-commit and choose Accepted Only.")
+                    Link("Open NeetCode settings", destination: URL(string: "https://neetcode.io/profile/github")!)
+                    Text("NeetCode’s standard sync publishes your solution code to a public repository. Skip Sync All Now. You can add older dates privately in NeetHub.")
                         .font(.footnote).foregroundStyle(.secondary)
-                } header: { Text("NeetCode sync") }
+                } header: { Text("1. Set up future solves") }
                 Section {
-                    TextField("owner/repository", text: $name)
-                        .accessibilityLabel("GitHub repository")
+                    TextField("GitHub username or repo URL", text: $name)
+                        .accessibilityLabel("GitHub username or repository")
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onChange(of: name) { _, value in
-                            if value != account?.repo.name { keepToken = false }
+                            if value != account?.repo.name {
+                                keepToken = false
+                                if account?.localOnly == false { confirmed = false; cutoff = .now }
+                            }
                         }
-                    if keepToken {
-                        Button("Replace or remove saved token") { keepToken = false }
-                    } else {
-                        SecureField("Token for private repositories", text: $token)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if let repo = try? Repository.fromSetup(name) {
+                        Text(repo.name).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                     }
-                    Link("Create a fine-grained token", destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!)
-                } header: { Text("GitHub repository") } footer: {
-                    Text("Public repositories work without a token. For a private one, select just that repository and give Contents read-only access. The token stays in your device’s Keychain.")
+                } header: { Text("2. Find your repository") } footer: {
+                    Text("Enter your GitHub username to use neetcode-submissions. If you renamed it, paste its GitHub link or enter owner/name.")
+                }
+                Section {
+                    Toggle("I enabled Accepted only", isOn: $confirmed)
+                        .onChange(of: confirmed) { _, enabled in
+                            if enabled && account?.acceptedSince == nil { cutoff = .now }
+                        }
+                    if confirmed {
+                        DatePicker("Count from", selection: $cutoff, in: ...Date.now)
+                    }
+                } header: { Text("3. Confirm the filter") } footer: {
+                    Text("GitHub omits verdicts. Choose when Accepted only began. Leave the time at now if unsure. Earlier commits are excluded. Turn this off if you switch to all attempts.")
+                }
+                Section {
+                    DisclosureGroup("Private repository", isExpanded: $advanced) {
+                        if keepToken {
+                            Button("Replace or remove saved token") { keepToken = false }
+                        } else {
+                            SecureField("Token for private repositories", text: $token)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        }
+                        Link("Create a fine-grained token", destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!)
+                    }
+                } footer: {
+                    if advanced {
+                        Text("Public repositories work without a token. For a private one, select just that repository and give Contents read-only access. The token stays in your device’s Keychain.")
+                    }
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
                 Section {
@@ -45,14 +73,15 @@ struct Setup: View {
                     } label: {
                         HStack {
                             if busy { ProgressView() }
-                            Text(busy ? "Checking GitHub…" : (account == nil ? "Connect and sync" : "Save and sync"))
+                            Text(busy ? "Checking GitHub…" : (account?.localOnly != false ? "Connect and sync" : (confirmed ? "Save and sync" : "Pause GitHub counting")))
                         }.frame(maxWidth: .infinity)
-                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                           || (!confirmed && (account?.canSync != true || name != account?.repo.name)))
                 }
-                if account != nil {
+                if let account, !account.localOnly {
                     Section {
                         Button("Disconnect repository", role: .destructive) { confirm = true }
-                            .confirmationDialog("Remove the cached history and token from this device?", isPresented: $confirm, titleVisibility: .visible) {
+                            .confirmationDialog("Disconnect and remove all imported solves, the cached history and token from this iPhone?", isPresented: $confirm, titleVisibility: .visible) {
                                 Button("Disconnect", role: .destructive) {
                                     do { try Storage.disconnect(); saved() }
                                     catch { self.error = error.localizedDescription }
@@ -63,11 +92,14 @@ struct Setup: View {
             }
             .disabled(busy)
             .interactiveDismissDisabled(busy)
-            .navigationTitle("Repository")
+            .navigationTitle("GitHub sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
             .onAppear {
                 name = account?.repo.name ?? ""
+                confirmed = account?.acceptedSince != nil
+                cutoff = account?.acceptedSince ?? .now
+                advanced = account?.usesToken == true
                 keepToken = account?.usesToken == true
             }
         }
@@ -77,12 +109,18 @@ struct Setup: View {
         defer { busy = false }
         error = nil
         do {
-            let repo = try Repository(name)
+            let repo = try Repository.fromSetup(name)
+            if !confirmed, let account, account.repo == repo, account.canSync {
+                try Storage.pauseFilter(account)
+                saved()
+                return
+            }
+            guard confirmed else { return }
             let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
             var secret = trimmed.isEmpty ? nil : trimmed
             if keepToken, let account, repo == account.repo { secret = try Storage.token(account) }
             let result = try await GitHub().fetch(repo, token: secret)
-            try Storage.connect(repo, token: secret, history: result)
+            try Storage.connect(repo, token: secret, history: result, acceptedSince: cutoff)
             token = ""
             saved()
         } catch { self.error = error.localizedDescription }

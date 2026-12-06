@@ -17,6 +17,7 @@ struct RootView: View {
     @State private var demo = false
     #endif
     @State private var busy = false
+    @State private var attemptedSetup = false
     @State private var error: String?
     @State private var now = Date.now
 
@@ -39,8 +40,13 @@ struct RootView: View {
                         }
                         .navigationTitle(demo ? "Sample data" : "SolveGrid")
                         .navigationBarTitleDisplayMode(.inline)
+                } else if busy {
+                    ProgressView("Connecting to GitHub…")
                 } else {
                     Welcome(connect: { settings = true }, preview: { demo = true })
+                        .alert("Couldn’t connect", isPresented: Binding(
+                            get: { error != nil }, set: { if !$0 { error = nil } }
+                        )) { Button("OK", role: .cancel) {} } message: { Text(error ?? "") }
                 }
             }
             .sheet(isPresented: $settings) {
@@ -58,6 +64,7 @@ struct RootView: View {
         .tint(Color.accentColor)
         .task(id: phase) {
             guard phase == .active else { return }
+            await connectOnFirstLaunch()
             now = .now
             history = connection.flatMap(Storage.history)
             if (history?.synced.timeIntervalSinceNow ?? -600) < -300 { await refresh() }
@@ -65,6 +72,40 @@ struct RootView: View {
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
                 now = .now
                 if (history?.synced.timeIntervalSinceNow ?? -1801) < -1800 && error == nil { await refresh() }
+            }
+        }
+    }
+
+    // Optional Xcode / devicectl setup. Never replace a connection or accept a token here.
+    @MainActor private func connectOnFirstLaunch() async {
+        guard !attemptedSetup else { return }
+        attemptedSetup = true
+        guard let name = ProcessInfo.processInfo.environment["SOLVEGRID_PUBLIC_REPOSITORY"] else { return }
+        if let connection {
+            let matches = (try? Repository(name)) == connection.repo
+            let cache = Storage.history(connection)
+            print("SolveGrid existing repository matches: \(matches). Cache verified: \(cache != nil).")
+            return
+        }
+        guard !demo, !settings else { return }
+        print("SolveGrid verifying public access.")
+        busy = true
+        defer { busy = false }
+        do {
+            let repo = try Repository(name)
+            let result = try await GitHub().fetch(repo, token: nil)
+            try Task.checkCancellation()
+            guard Storage.connection == nil else { return }
+            try Storage.connect(repo, token: nil, history: result)
+            connection = Storage.connection
+            history = result
+            WidgetCenter.shared.reloadAllTimelines()
+            print("SolveGrid setup completed. Cache verified: \(connection.flatMap(Storage.history) != nil)")
+        } catch {
+            if Task.isCancelled { attemptedSetup = false }
+            else {
+                self.error = error.localizedDescription
+                print("SolveGrid setup failed: \(error.localizedDescription)")
             }
         }
     }

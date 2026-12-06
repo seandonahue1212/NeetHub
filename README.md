@@ -46,6 +46,8 @@ GitHub requests go directly from your device to the [commits API](https://docs.g
 
 ## Development
 
+For a hands-free first launch, set the Xcode scheme environment variable `SOLVEGRID_PUBLIC_REPOSITORY` to `owner/name` for one run. The app checks public access before saving and leaves existing connections alone. Remove the variable after setup. Use the in-app form for private repositories.
+
 Run `swift test` in this directory on macOS to test the shared Swift logic. Tests use local fixtures and require no GitHub account. The Swift package covers the core only. Use the Xcode project for the app and widget.
 
 SolveGrid is an independent project and is unaffiliated with NeetCode or GitHub.

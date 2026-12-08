@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct NeetHubApp: App {
+struct LeetBoardApp: App {
     var body: some Scene { WindowGroup { RootView() } }
 }
 
@@ -12,7 +12,7 @@ struct RootView: View {
     @State private var history: History?
     @State private var settings = false
     private enum Provider: String, Identifiable {
-        case google, github
+        case google, github, leetCode
         var id: String { rawValue }
     }
     @State private var guide: Provider?
@@ -38,7 +38,8 @@ struct RootView: View {
                 if demo || connection != nil {
                     Dashboard(month: demo ? .sample(now: now) : Month(history?.solves ?? [], now: now),
                               history: history, demo: demo, error: error, busy: busy,
-                              localOnly: connection?.localOnly == true,
+                              localOnly: connection?.canRefresh == false,
+                              leetCodeUser: connection?.leetCodeUser, leetCode: { guide = .leetCode },
                               needsConfirmation: connection?.localOnly == false && connection?.canSync == false,
                               configure: { settings = true }, openHistory: { onboarding = false; historyOpen = true }, refresh: { await refresh() })
                         .toolbar {
@@ -48,15 +49,15 @@ struct RootView: View {
                                 }
                             }
                             ToolbarItem(placement: .topBarTrailing) {
-                                Button("Repository settings", systemImage: "gearshape") { settings = true }
+                                Button("NeetCode sync settings", systemImage: "gearshape") { settings = true }
                             }
                         }
-                        .navigationTitle(demo ? "Sample data" : "NeetHub")
+                        .navigationTitle(demo ? "Sample data" : "LeetBoard")
                         .navigationBarTitleDisplayMode(.inline)
                 } else if busy {
                     ProgressView("Connecting to GitHub…")
                 } else {
-                    Welcome(connect: { guide = $0 ? .google : .github }, local: {
+                    Welcome(leetCode: { guide = .leetCode }, connect: { guide = $0 ? .google : .github }, local: {
                         do {
                             try Storage.startLocal()
                             connection = Storage.connection
@@ -77,7 +78,9 @@ struct RootView: View {
                 now = .now
                 if manualSetup { manualSetup = false; settings = true }
             }) { provider in
-                if provider == .google {
+                if provider == .leetCode {
+                    LeetCodeSetup(account: connection) { guide = nil }
+                } else if provider == .google {
                     GoogleImport(account: connection) { guide = nil }
                 } else {
                     NeetCodeImport(account: connection) {
@@ -90,7 +93,7 @@ struct RootView: View {
                 Button("Done", role: .cancel) {}
             } message: {
                 Text(connection?.canSync == true
-                     ? "New accepted solves will sync from GitHub. To add the widget, touch and hold the Home Screen, tap Edit, then Add Widget and search for NeetHub."
+                     ? "New accepted solves will sync from GitHub. To add the widget, touch and hold the Home Screen, tap Edit, then Add Widget and search for LeetBoard."
                      : "Your accepted solves are saved on this iPhone.")
             }
             .sheet(isPresented: $historyOpen, onDismiss: {
@@ -128,7 +131,7 @@ struct RootView: View {
         .tint(Color.accentColor)
         .task(id: phase) {
             guard phase == .active else { return }
-            // The Safari extension can finish setup while NeetHub is suspended.
+            // The Safari extension can finish setup while LeetBoard is suspended.
             if guide == nil, let latest = Storage.connection, latest != connection {
                 completed = latest.lastBackfill != nil && latest.lastBackfill != connection?.lastBackfill
                 connection = latest
@@ -141,7 +144,7 @@ struct RootView: View {
             await connectOnFirstLaunch()
             now = .now
             history = connection.flatMap(Storage.history)
-            if connection?.canSync == true && RefreshPolicy.needsSync(history, at: now, after: RefreshPolicy.foregroundCooldown) {
+            if connection?.canRefresh == true && RefreshPolicy.needsSync(history, at: now, after: RefreshPolicy.foregroundCooldown) {
                 await refresh()
             }
             while !Task.isCancelled {
@@ -153,7 +156,7 @@ struct RootView: View {
                     error = nil
                 }
                 let delay = RefreshPolicy.delay(for: history, now: now, failed: error != nil)
-                if connection?.canSync == true && error == nil && RefreshPolicy.needsSync(history, at: now, after: delay) {
+                if connection?.canRefresh == true && error == nil && RefreshPolicy.needsSync(history, at: now, after: delay) {
                     await refresh()
                 }
             }
@@ -165,8 +168,8 @@ struct RootView: View {
         guard !attemptedSetup else { return }
         attemptedSetup = true
         let environment = ProcessInfo.processInfo.environment
-        guard let name = environment["NEETHUB_PUBLIC_REPOSITORY"] ?? environment["SOLVEGRID_PUBLIC_REPOSITORY"] else { return }
-        let cutoff = environment["NEETHUB_ACCEPTED_SINCE"].flatMap { ISO8601DateFormatter().date(from: $0) }
+        guard let name = environment["LEETBOARD_PUBLIC_REPOSITORY"] ?? environment["NEETHUB_PUBLIC_REPOSITORY"] ?? environment["SOLVEGRID_PUBLIC_REPOSITORY"] else { return }
+        let cutoff = (environment["LEETBOARD_ACCEPTED_SINCE"] ?? environment["NEETHUB_ACCEPTED_SINCE"]).flatMap { ISO8601DateFormatter().date(from: $0) }
             .flatMap { $0 <= Date.now ? $0 : nil }
         if let account = connection {
             let matches = (try? Repository(name)) == account.repo
@@ -178,11 +181,11 @@ struct RootView: View {
                 } catch { self.error = error.localizedDescription }
             }
             let cache = connection.flatMap(Storage.history)
-            print("NeetHub existing repository matches: \(matches). Cache verified: \(cache != nil). Filter confirmed: \(connection?.canSync == true).")
+            print("LeetBoard existing repository matches: \(matches). Cache verified: \(cache != nil). Filter confirmed: \(connection?.canSync == true).")
             return
         }
         guard !demo, !settings else { return }
-        print("NeetHub verifying public access.")
+        print("LeetBoard verifying public access.")
         busy = true
         defer { busy = false }
         do {
@@ -194,18 +197,18 @@ struct RootView: View {
             connection = Storage.connection
             history = connection.flatMap(Storage.history)
             WidgetCenter.shared.reloadAllTimelines()
-            print("NeetHub setup completed. Cache verified: \(connection.flatMap(Storage.history) != nil)")
+            print("LeetBoard setup completed. Cache verified: \(connection.flatMap(Storage.history) != nil)")
         } catch {
             if Task.isCancelled { attemptedSetup = false }
             else {
                 self.error = error.localizedDescription
-                print("NeetHub setup failed: \(error.localizedDescription)")
+                print("LeetBoard setup failed: \(error.localizedDescription)")
             }
         }
     }
 
     @MainActor private func refresh() async {
-        guard let account = connection, account.canSync, !busy else { return }
+        guard let account = connection, account.canRefresh, !busy else { return }
         busy = true
         defer { busy = false }
         do {
@@ -216,12 +219,17 @@ struct RootView: View {
             error = nil
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
-            if !Task.isCancelled && account == connection { self.error = error.localizedDescription }
+            if !Task.isCancelled && account == connection {
+                history = Storage.history(account)
+                self.error = error.localizedDescription
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 }
 
 struct Welcome: View {
+    let leetCode: () -> Void
     let connect: (Bool) -> Void
     let local: () -> Void
     let preview: () -> Void
@@ -231,13 +239,13 @@ struct Welcome: View {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(spacing: 10) {
                         Mark().frame(width: 27).padding(7).background(Palette.pine, in: .rect(cornerRadius: 12))
-                        Text("NeetHub").font(.system(.title2, design: .rounded, weight: .bold))
+                        Text("LeetBoard").font(.system(.title2, design: .rounded, weight: .bold))
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Your NeetCode\nactivity at a glance")
+                        Text("One calendar for\nevery solve")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                        Text("How do you sign in to NeetCode? Bring in your accepted solves and keep the widget current with GitHub sync.")
+                        Text("Track accepted problems from LeetCode, NeetCode or both. Each site contributes to the same streak.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(spacing: 10) {
@@ -249,14 +257,19 @@ struct Welcome: View {
                     }
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
-                        Button { connect(true) } label: {
-                            Text("I use Google").frame(maxWidth: .infinity)
+                        Button(action: leetCode) {
+                            Text("Connect LeetCode").frame(maxWidth: .infinity)
                         }.buttonStyle(.borderedProminent).controlSize(.large).fontWeight(.semibold)
-                        Button { connect(false) } label: {
-                            Text("I use GitHub").frame(maxWidth: .infinity)
+                        Text("Or sign in to NeetCode with").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        HStack {
+                            Button { connect(true) } label: { Text("Google").frame(maxWidth: .infinity) }
+                            Button { connect(false) } label: { Text("GitHub").frame(maxWidth: .infinity) }
                         }.buttonStyle(.bordered).controlSize(.large).fontWeight(.semibold)
-                        Button("Start without GitHub", action: local).frame(maxWidth: .infinity, minHeight: 44)
-                        Button("Explore sample data", action: preview).frame(maxWidth: .infinity, minHeight: 44)
+                        HStack {
+                            Button("Start offline", action: local)
+                            Spacer()
+                            Button("Explore sample data", action: preview)
+                        }.font(.callout).frame(minHeight: 44)
                     }
                 }
                 .frame(maxWidth: 440, minHeight: max(0, geo.size.height - 56), alignment: .leading)

@@ -47,7 +47,7 @@ test('ignores other sites, non-HTTPS links and other NeetCode pages', () => {
 
 function scanner() {
     const context = { URL, setTimeout: fn => setTimeout(fn, 0) };
-    vm.runInNewContext(script + '\nthis.scan = NeetHubActivity;', context);
+    vm.runInNewContext(script + '\nthis.scan = LeetBoardActivity;', context);
     return context.scan;
 }
 
@@ -169,4 +169,45 @@ test('recognizes signed-in account redirects and waits for the integration to lo
     keys.get('.commit-toggle-row input.toggle-input').disabled = true;
     assert.equal(scan.accountState(doc, page), 'local');
     assert.equal(scan.settingsPage(new URL('https://neetcode.io/user/example/')), false);
+});
+
+async function leetShare(pages, href = 'https://leetcode.com/submissions/') {
+    const calls = [];
+    const context = {
+        URL, document: { location: { href } }, setTimeout: f => f(),
+        fetch: async (target, options) => {
+            const url = new URL(target);
+            assert.equal(url.origin, 'https://leetcode.com');
+            assert.equal(options.credentials, 'same-origin');
+            assert.doesNotMatch(url.searchParams.get('query'), /\bcode\b|cookie|token/i);
+            calls.push(JSON.parse(url.searchParams.get('variables')));
+            const page = pages.shift();
+            return { ok:true, json:async () => ({data:{
+                userStatus:{isSignedIn:true,username:page.username || 'test'},
+                submissionList:page
+            }}) };
+        }
+    };
+    vm.runInNewContext(script, context);
+    let result;
+    await context.ExtensionPreprocessingJS.run({completionFunction:value => { result = JSON.parse(JSON.stringify(value)); }});
+    return { result, calls };
+}
+
+test('LeetCode reads each signed-in page and keeps only accepted times', async () => {
+    const good = {id:'1',titleSlug:'two-sum',timestamp:'1711111111',statusDisplay:'Accepted'};
+    const { result, calls } = await leetShare([
+        {hasNext:true,lastKey:'a',submissions:[good,{...good,id:'2',statusDisplay:'Wrong Answer'}]},
+        {hasNext:false,submissions:[{...good,id:'3',statusDisplay:null}]}]);
+    assert.deepEqual(calls,[{offset:0,key:null},{offset:2,key:'a'}]);
+    assert.deepEqual(result.submissions,[{titleSlug:'two-sum',timestamp:'1711111111',status:'Accepted'}]);
+    assert.equal(result.complete,true);
+});
+
+test('LeetCode rejects incomplete pages, repeated rows and account changes', async () => {
+    const page = {hasNext:true,submissions:[{id:'1'}]};
+    for (const tail of [page,{hasNext:false,username:'second',submissions:[]},{hasNext:true,submissions:[]}]) {
+        assert.equal((await leetShare([page,tail])).result.kind,'leetcode-error');
+    }
+    assert.equal((await leetShare([], 'https://leetcode.com.evil/submissions/')).calls.length,0);
 });

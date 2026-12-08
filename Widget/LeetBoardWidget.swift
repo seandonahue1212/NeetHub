@@ -12,7 +12,7 @@ struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Entry { Entry(date: .now, month: .sample()) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
         if let account = Storage.connection, let cached = Storage.history(account) {
-            completion(Entry(date: .now, month: Month(cached.solves), localOnly: !account.canSync))
+            completion(Entry(date: .now, month: Month(cached.solves), localOnly: !account.canRefresh))
         } else {
             completion(context.isPreview ? placeholder(in: context) : Entry(date: .now, month: nil))
         }
@@ -26,8 +26,8 @@ struct Provider: TimelineProvider {
             }
             var cache = Storage.history(account)
             var stale = false
-            if account.canSync, RefreshPolicy.needsSync(cache, at: .now, after: RefreshPolicy.widgetCooldown) {
-                do { cache = try await Storage.refresh(account) } catch { stale = true }
+            if account.canRefresh, RefreshPolicy.needsSync(cache, at: .now, after: RefreshPolicy.widgetCooldown) {
+                do { cache = try await Storage.refresh(account) } catch { cache = Storage.history(account) ?? cache; stale = true }
             }
             guard Storage.connection == account else {
                 completion(Timeline(entries: [Entry(date: .now, month: nil)], policy: .after(.now.addingTimeInterval(300))))
@@ -36,10 +36,10 @@ struct Provider: TimelineProvider {
             let now = Date.now
             let midnight = Calendar.current.dateInterval(of: .day, for: now)!.end
             let entries = [now, midnight].map { date in
-                Entry(date: date, month: cache.map { Month($0.solves, now: date) }, stale: stale, localOnly: !account.canSync)
+                Entry(date: date, month: cache.map { Month($0.solves, now: date) }, stale: stale, localOnly: !account.canRefresh)
             }
             let delay = RefreshPolicy.delay(for: cache, now: now, failed: stale)
-            completion(Timeline(entries: entries, policy: .after(!account.canSync ? midnight : now.addingTimeInterval(delay))))
+            completion(Timeline(entries: entries, policy: .after(!account.canRefresh ? midnight : now.addingTimeInterval(delay))))
         }
     }
 }
@@ -59,16 +59,16 @@ struct WidgetContent: View {
                     if entry.localOnly {
                         grid
                     } else {
-                        Button(intent: RefreshNeetHubIntent()) { grid.contentShape(Rectangle()) }
+                        Button(intent: RefreshLeetBoardIntent()) { grid.contentShape(Rectangle()) }
                             .buttonStyle(.plain)
-                            .accessibilityHint("Refreshes your NeetCode activity from GitHub.")
+                            .accessibilityHint("Refreshes your accepted solves.")
                     }
                 }.padding(16)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Mark().frame(width: 32)
-                    Text("NeetHub").font(.headline)
-                    Text(entry.stale ? "Open the app to retry sync." : "Open NeetHub to get started.")
+                    Text("LeetBoard").font(.headline)
+                    Text(entry.stale ? "Open the app to retry sync." : "Open LeetBoard to get started.")
                         .font(.caption)
                 }.foregroundStyle(.white).padding(margins)
             }
@@ -79,25 +79,25 @@ struct WidgetContent: View {
 }
 
 @main
-struct NeetHubWidget: Widget {
+struct LeetBoardWidget: Widget {
     var body: some WidgetConfiguration {
         // Stable kind keeps installed widgets in place across app renames.
         StaticConfiguration(kind: "SolveGrid.Activity", provider: Provider()) { WidgetContent(entry: $0) }
             .contentMarginsDisabled()
-            .configurationDisplayName("NeetHub")
-            .description("Track your accepted solves. With GitHub connected, tap to refresh.")
+            .configurationDisplayName("LeetBoard")
+            .description("Track accepted LeetCode and NeetCode solves. Tap to refresh.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
 #Preview(as: .systemSmall) {
-    NeetHubWidget()
+    LeetBoardWidget()
 } timeline: {
     Entry(date: .now, month: .sample())
 }
 
 #Preview(as: .systemMedium) {
-    NeetHubWidget()
+    LeetBoardWidget()
 } timeline: {
     Entry(date: .now, month: .sample())
     Entry(date: .now, month: nil)

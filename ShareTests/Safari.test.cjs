@@ -43,7 +43,7 @@ async function simulate({session, states, href='https://neetcode.io/', failure=f
     const window = {};
     window.top = window;
     await vm.runInNewContext(source('import.js'), {window,document:mock,URL,location:{href,
-        replace:u=>actions.push(u)},browser:{runtime:{sendMessage}},NeetHubActivity:api,setTimeout:f=>f()});
+        replace:u=>actions.push(u)},browser:{runtime:{sendMessage}},LeetBoardActivity:api,setTimeout:f=>f()});
     return {actions, text:banner.textContent};
 }
 

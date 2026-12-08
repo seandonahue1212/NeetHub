@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeetHubCore
+@testable import LeetBoardCore
 
 final class ActivityReportTests: XCTestCase {
     let zone = TimeZone(identifier: "America/New_York")!

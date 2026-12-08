@@ -21,10 +21,14 @@ final class OnboardingTests: XCTestCase {
         #else
         continueAfterFailure = false
         app.launch()
-        try XCTSkipUnless(app.buttons["Start without GitHub"].waitForExistence(timeout: 5),
+        try XCTSkipUnless(app.buttons["Start offline"].waitForExistence(timeout: 5),
                           "Use a fresh simulator install, without an existing account.")
         capture("Welcome")
-        tap("I use Google")
+        tap("Connect LeetCode")
+        XCTAssertTrue(app.textFields["Username or profile URL"].waitForExistence(timeout: 5))
+        capture("LeetCode")
+        tap("Cancel")
+        tap("Google")
         XCTAssertTrue(app.staticTexts["Import with Google"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["Open NeetCode in Safari"].exists)
         capture("Google")
@@ -33,7 +37,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
         tap("Cancel")
         tap("Cancel")
-        tap("I use GitHub")
+        tap("GitHub")
         XCTAssertTrue(app.buttons["More options"].waitForExistence(timeout: 5))
         capture("Connect")
         tap("More options")
@@ -41,7 +45,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
         capture("GitHub")
         tap("Cancel")
-        tap("Start without GitHub")
+        tap("Start offline")
         XCTAssertTrue(app.staticTexts["Bring in past solves"].waitForExistence(timeout: 5))
         capture("History")
         tap("Import with Google")

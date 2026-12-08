@@ -20,7 +20,7 @@ struct Setup: View {
                 Section {
                     Text("Connect GitHub on NeetCode, turn on auto-commit and choose Accepted Only.")
                     Link("Open NeetCode settings", destination: URL(string: "https://neetcode.io/profile/github")!)
-                    Text("NeetCode’s standard sync publishes your solution code to a public repository. Skip Sync All Now. You can add older dates privately in NeetHub.")
+                    Text("NeetCode’s standard sync publishes your solution code to a public repository. Skip Sync All Now. You can add older dates privately in LeetBoard.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } header: { Text("1. Set up future solves") }
                 Section {
@@ -81,7 +81,7 @@ struct Setup: View {
                 if let account, !account.localOnly {
                     Section {
                         Button("Disconnect repository", role: .destructive) { confirm = true }
-                            .confirmationDialog("Disconnect and remove all imported solves, the cached history and token from this iPhone?", isPresented: $confirm, titleVisibility: .visible) {
+                            .confirmationDialog(account.leetCodeUser != nil ? "Disconnect GitHub? Your LeetCode history and manual imports will stay on this iPhone." : "Disconnect and remove all imported solves, the cached history and token from this iPhone?", isPresented: $confirm, titleVisibility: .visible) {
                                 Button("Disconnect", role: .destructive) {
                                     do { try Storage.disconnect(); saved() }
                                     catch { self.error = error.localizedDescription }

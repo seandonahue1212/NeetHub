@@ -7,6 +7,8 @@ struct Dashboard: View {
     let error: String?
     let busy: Bool
     let localOnly: Bool
+    let leetCodeUser: String?
+    let leetCode: () -> Void
     let needsConfirmation: Bool
     let configure: () -> Void
     let openHistory: () -> Void
@@ -35,8 +37,21 @@ struct Dashboard: View {
                 } else {
                     CalendarPanel(month: month, day: day) { selected = $0 }
                     if !demo {
-                        Button("Add past solves", systemImage: "calendar.badge.plus", action: openHistory)
-                            .font(.headline).frame(minHeight: 44)
+                        VStack(spacing: 4) {
+                            Button(action: leetCode) {
+                                HStack {
+                                    Image(systemName: leetCodeUser == nil ? "plus.circle" : "checkmark.circle.fill")
+                                    Text(leetCodeUser.map { "LeetCode · " + $0 } ?? "Connect LeetCode")
+                                        .lineLimit(1).truncationMode(.middle)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption)
+                                }.frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            Divider()
+                            Button("Add past solves", systemImage: "calendar.badge.plus", action: openHistory)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }.font(.headline).padding(.horizontal, 16).padding(.vertical, 4)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 18))
                     }
                     DayList(day: day)
                     if demo {
@@ -49,7 +64,7 @@ struct Dashboard: View {
                         }
                         if localOnly {
                             Button("Set up GitHub sync", systemImage: "arrow.triangle.2.circlepath", action: configure)
-                        } else if !needsConfirmation {
+                        } else if !needsConfirmation || leetCodeUser != nil {
                             HStack {
                                 Text("Synced \(history.synced, style: .relative) ago")
                                     .font(.footnote).foregroundStyle(.secondary)
@@ -59,10 +74,10 @@ struct Dashboard: View {
                             }
                         }
                         Button("Add the Home Screen widget", systemImage: "plus.square.on.square") { help = true }
-                            .alert("Add NeetHub", isPresented: $help) {
+                            .alert("Add LeetBoard", isPresented: $help) {
                                 Button("Done", role: .cancel) {}
                             } message: {
-                                Text("Touch and hold an empty area on your Home Screen. Tap Edit, then Add Widget (or tap +). Search for NeetHub, choose a size and tap Add Widget.")
+                                Text("Touch and hold an empty area on your Home Screen. Tap Edit, then Add Widget (or tap +). Search for LeetBoard, choose a size and tap Add Widget.")
                             }
                     }
                 }
@@ -152,10 +167,12 @@ struct DayList: View {
             if day.problems.isEmpty {
                 Text("No accepted solves for this day.").foregroundStyle(.secondary)
             }
-            ForEach(day.problems, id: \.self) { slug in
+            ForEach(day.entries, id: \.self) { problem in
                 HStack(spacing: 12) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
-                    Text(slug.replacingOccurrences(of: "-", with: " ").capitalized)
+                    Text(problem.slug.replacingOccurrences(of: "-", with: " ").capitalized)
+                    Spacer()
+                    Text(problem.platform.rawValue).font(.caption.bold()).foregroundStyle(.secondary)
                 }
             }
         }.padding(.horizontal, 4)

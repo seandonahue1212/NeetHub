@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeetHubCore
+@testable import LeetBoardCore
 
 final class SafariRequestTests: XCTestCase {
     func testRequiresAppLaunchThenStaysBoundAcrossRedirects() throws {
@@ -7,7 +7,7 @@ final class SafariRequestTests: XCTestCase {
         var request = SafariRequest(accountID: account)
         XCTAssertEqual(request.url.host, "neetcode.io")
         XCTAssertFalse(request.url.query?.contains(request.id.uuidString) ?? true)
-        XCTAssertEqual(request.url.fragment, "neethub-import=" + request.id.uuidString)
+        XCTAssertEqual(request.url.fragment, "leetboard-import=" + request.id.uuidString)
         XCTAssertFalse(request.authorize(tab: "one", marker: nil, account: account))
         XCTAssertFalse(request.authorize(tab: "one", marker: UUID().uuidString, account: account))
         XCTAssertTrue(request.authorize(tab: "one", marker: request.id.uuidString, account: account))

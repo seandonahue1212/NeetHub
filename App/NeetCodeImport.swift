@@ -101,7 +101,7 @@ struct NeetCodeImport: View {
                         ProgressView().controlSize(.large)
                         Text(browser.title).font(.headline)
                     }
-                    Text("Keep NeetHub open. Only accepted dates and problem IDs are saved.").foregroundStyle(.secondary)
+                    Text("Keep LeetBoard open. Only accepted dates and problem IDs are saved.").foregroundStyle(.secondary)
                 }
             }.multilineTextAlignment(.center).padding(28).frame(maxWidth: 440)
                 .frame(maxWidth: .infinity).padding(.top, 50)
@@ -138,7 +138,7 @@ private struct BrowserSurface: UIViewRepresentable {
         case .configure: return "GitHub sync"
         case .scanning: return "Importing accepted solves"
         case .saving: return "Saving your calendar"
-        case .complete, .failure: return "NeetHub"
+        case .complete, .failure: return "LeetBoard"
         }
     }
 
@@ -166,7 +166,7 @@ private struct BrowserSurface: UIViewRepresentable {
         phase = .signIn
         guard let url = Bundle.main.url(forResource: "History", withExtension: "js"),
               let source = try? String(contentsOf: url, encoding: .utf8) else {
-            fail("The history reader is missing. Reinstall NeetHub and try again.")
+            fail("The history reader is missing. Reinstall LeetBoard and try again.")
             return
         }
         script = source
@@ -238,7 +238,7 @@ private struct BrowserSurface: UIViewRepresentable {
             guard Date.now.timeIntervalSince(loadingSince) < 55 else { throw ActivityReport.Failure.incomplete }
             guard !web.isLoading, isNeetCode(web.url) else { continue }
             let probe = script + """
-            const state = NeetHubActivity.accountState(document, new URL(location.href));
+            const state = LeetBoardActivity.accountState(document, new URL(location.href));
             if (state === "login" && showMenu && !document.querySelector("app-sign-in .signin-dropdown")) {
                 const signIn = [...document.querySelectorAll("app-sign-in button.signin-link")]
                     .find(el => el.getClientRects().length);
@@ -314,9 +314,9 @@ private struct BrowserSurface: UIViewRepresentable {
         defer { monitor.cancel() }
         let body = script + """
         const page = new URL(location.href);
-        if (!NeetHubActivity.settingsPage(page) ||
+        if (!LeetBoardActivity.settingsPage(page) ||
             !["https://neetcode.io","https://www.neetcode.io"].includes(page.origin)) return {};
-        return await NeetHubActivity.scan(page, sync, (i,n) => { globalThis.neetHubProgress = [i,n]; });
+        return await LeetBoardActivity.scan(page, sync, (i,n) => { globalThis.neetHubProgress = [i,n]; });
         """
         let value = try await web.callAsyncJavaScript(body, arguments: ["sync": repo != nil], in: nil, contentWorld: .defaultClient)
         try Task.checkCancellation()

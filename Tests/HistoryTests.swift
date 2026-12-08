@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeetHubCore
+@testable import LeetBoardCore
 
 final class HistoryTests: XCTestCase {
     let east = TimeZone(identifier: "America/New_York")!

@@ -70,6 +70,7 @@ struct HistoryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.slug).foregroundStyle(.primary)
+            Text(row.platform.rawValue).font(.caption).foregroundStyle(.secondary)
             if row.accepted != true {
                 Text(row.day + " · Unconfirmed, excluded").font(.subheadline).foregroundStyle(.secondary)
             } else if let time = row.timestamp {

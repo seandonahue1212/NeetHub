@@ -1,7 +1,7 @@
 import XCTest
-@testable import NeetHubCore
+@testable import LeetBoardCore
 
-final class NeetHubTests: XCTestCase {
+final class LeetBoardTests: XCTestCase {
     var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "America/New_York")!
@@ -172,5 +172,19 @@ final class NeetHubTests: XCTestCase {
                 XCTFail("Should fail for \(code)")
             } catch { XCTAssertTrue(error is SyncError) }
         }
+    }
+
+    func testStreakContinuesPastWidgetWindowAcrossPlatforms() async throws {
+        let now = date("2026-11-02T17:00:00Z")
+        let previous = (0..<112).map { Solve("two-sum", calendar.date(byAdding: .day, value: -$0, to: now)!, platform: .leetCode) }
+        var calls = 0
+        let client = GitHub { request in
+            calls += 1
+            let row = self.record("Add: binary-search - submission-1", self.calendar.date(byAdding: .day, value: -112, to: now)!)
+            return self.response(request, calls == 1 ? "[]" : "[" + row + "]")
+        }
+        let data = try await client.fetch(repo, token: nil, now: now, calendar: calendar, otherSolves: previous)
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(Month(data.solves + previous, now: now, calendar: calendar).streak, 113)
     }
 }

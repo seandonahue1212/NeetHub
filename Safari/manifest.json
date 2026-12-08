@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "NeetHub Import",
-  "description": "Import accepted solves from NeetCode when you start a backfill in NeetHub.",
-  "version": "1.5",
+  "name": "LeetBoard Import",
+  "description": "Import accepted solves from NeetCode when you start a backfill in LeetBoard.",
+  "version": "2.0",
   "icons": { "1024": "Icon.png" },
   "permissions": ["nativeMessaging"],
   "host_permissions": ["https://neetcode.io/*", "https://www.neetcode.io/*"],

@@ -57,7 +57,7 @@ final class Fixtures: NSObject, WKURLSchemeHandler {
         }
         let code = script + """
 
-        try { return await NeetHubActivity.scan(new URL(location.href)); }
+        try { return await LeetBoardActivity.scan(new URL(location.href)); }
         catch(e) { return { error:String(e), trace:e.stack, origin:location.origin }; }
         """
         let report = try await web.callAsyncJavaScript(code, arguments:[:], in:nil, contentWorld:.defaultClient)

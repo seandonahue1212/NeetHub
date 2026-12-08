@@ -1,10 +1,26 @@
 import Foundation
 
-struct Solve: Codable, Equatable {
+enum Platform: String, Codable {
+    case neetCode = "NeetCode", leetCode = "LeetCode"
+}
+
+struct Problem: Hashable {
+    let platform: Platform
+    let slug: String
+    var key: String { platform.rawValue + "|" + slug.lowercased() }
+}
+
+struct Solve: Codable, Hashable {
     let slug: String
     let date: Date
 
-    init(_ slug: String, _ date: Date) {
+    // Legacy caches predate LeetCode support.
+    private let source: Platform?
+    var platform: Platform { source ?? .neetCode }
+    var problem: Problem { Problem(platform: platform, slug: slug.lowercased()) }
+
+    init(_ slug: String, _ date: Date, platform: Platform = .neetCode) {
+        source = platform
         self.slug = slug
         self.date = date
     }
@@ -54,8 +70,9 @@ enum RefreshPolicy {
 struct Day: Identifiable {
     let date: Date
     var id: Date { date }
-    let problems: [String]
-    var count: Int { problems.count }
+    let entries: [Problem]
+    var problems: [String] { entries.map(\.slug) }
+    var count: Int { entries.count }
 }
 
 struct Month {
@@ -77,15 +94,15 @@ struct Month {
     init(_ solves: [Solve], now: Date = .now, calendar: Calendar = .current) {
         let end = calendar.startOfDay(for: now)
         func shift(_ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: end)! }
-        var byDate = [Date: Set<String>]()
+        var byDate = [Date: Set<Problem>]()
         for solve in solves where solve.date <= now {
-            byDate[calendar.startOfDay(for: solve.date), default: []].insert(solve.slug.lowercased())
+            byDate[calendar.startOfDay(for: solve.date), default: []].insert(solve.problem)
         }
         let dayOfWeek = calendar.component(.weekday, from: end) - 1
         let first = -(Self.gridCapacity - 7 + dayOfWeek)
         let grid = (first...0).map { n -> Day in
             let day = shift(n)
-            return Day(date: day, problems: byDate[day]?.sorted() ?? [])
+            return Day(date: day, entries: byDate[day]?.sorted { ($0.slug, $0.key) < ($1.slug, $1.key) } ?? [])
         }
         wideDays = grid
         contributionDays = Array(grid.dropFirst((Self.mediumWeeks - Self.smallWeeks) * 7))
@@ -107,11 +124,11 @@ struct Month {
             guard (index * 17 + index / 7) % 13 < 4,
                   let date = Calendar.current.date(byAdding: .day, value: index - gridCapacity + 1, to: now)
             else { return nil }
-            return Solve(names[index % names.count], date)
+            return Solve(names[index % names.count], date, platform: index.isMultiple(of: 2) ? .leetCode : .neetCode)
         }
         return Month(earlier + pattern.enumerated().flatMap { index, count -> [Solve] in
             let day = Calendar.current.date(byAdding: .day, value: index - 29, to: now)!
-            return (0..<count).map { Solve(names[(index + $0) % names.count], day) }
+            return (0..<count).map { Solve(names[(index + $0) % names.count], day, platform: $0.isMultiple(of: 2) ? .neetCode : .leetCode) }
         }, now: now)
     }
 }

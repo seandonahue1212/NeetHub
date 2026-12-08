@@ -1,6 +1,6 @@
 // Read the same date menu, submission rows and status badges a signed-in user sees.
 // Do not read cookies, tokens, solution code, or use private NeetCode endpoints.
-const NeetHubActivity = (() => {
+const LeetBoardActivity = (() => {
     const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     const text = el => (el?.textContent || "").trim();
     const requireValue = (value, message = "layout") => {
@@ -52,7 +52,7 @@ const NeetHubActivity = (() => {
                     if (window.open === original) return;
                     row.click();
                     window.open = original;
-                    if (href) row.setAttribute("data-neethub-link", href);
+                    if (href) row.setAttribute("data-leetboard-link", href);
                 }
             } finally { window.open = original; }
         })();`;
@@ -63,7 +63,7 @@ const NeetHubActivity = (() => {
         const results = [];
         for (const row of root.querySelectorAll("tr.submission-row")) {
             if (text(row.querySelector(".status-badge.accepted")) !== "Accepted") continue;
-            const link = new URL(requireValue(row.getAttribute("data-neethub-link")), origin);
+            const link = new URL(requireValue(row.getAttribute("data-leetboard-link")), origin);
             const match = link.pathname.match(/^\/problems\/([a-z0-9][a-z0-9_-]{0,149})\/history\/?$/i);
             requireValue(link.origin === origin && match);
             results.push({ problem: match[1], timestamp: instant(day, text(row.querySelector(".time-text"))), status: "Accepted" });
@@ -169,17 +169,59 @@ const NeetHubActivity = (() => {
     return { scan, settings, settingsPage, accountState, instant, readRows, activity };
 })();
 
-// Safari runs this only when the user chooses NeetHub in the share sheet.
+// Run only on an explicit Share from the signed-in LeetCode submissions page.
+// The browser supplies its own same-origin session. Never read cookies or request code.
+async function leetCodeHistory(page) {
+    const query = `query history($offset:Int!,$key:String) {
+        userStatus { isSignedIn username }
+        submissionList(offset:$offset,limit:20,lastKey:$key) {
+            lastKey hasNext submissions { id titleSlug statusDisplay timestamp }
+        }
+    }`;
+    const ids = new Set(), accepted = [];
+    let username, key = null;
+    while (ids.size < 100000) {
+        const url = new URL("/graphql/", page.origin);
+        url.searchParams.set("query", query);
+        url.searchParams.set("variables", JSON.stringify({offset:ids.size, key}));
+        const response = await fetch(url.href, {credentials:"same-origin", cache:"no-store", redirect:"error"});
+        if (!response.ok) throw Error("load");
+        const {data, errors} = await response.json();
+        const user = data?.userStatus;
+        const list = data?.submissionList;
+        if (errors?.length || !user?.isSignedIn || !user.username ||
+            (username && user.username !== username) || !Array.isArray(list?.submissions) ||
+            typeof list.hasNext !== "boolean") throw Error("incomplete");
+        username = user.username;
+        for (const item of list.submissions) {
+            if (!item.id || ids.has(item.id)) throw Error("incomplete");
+            ids.add(item.id);
+            if (item.statusDisplay !== "Accepted") continue;
+            accepted.push({titleSlug:item.titleSlug, timestamp:String(item.timestamp), status:"Accepted"});
+        }
+        if (!list.hasNext) return {kind:"leetcode", complete:true, username, submissions:accepted};
+        if (!list.submissions.length) throw Error("incomplete");
+        key = list.lastKey || null;
+        await new Promise(resolve => setTimeout(resolve, 350));
+    }
+    throw Error("incomplete");
+}
+
+// Safari runs this only when the user chooses LeetBoard in the share sheet.
 // Return a problem ID and visible dates only. Never read editor text or session data.
 var ExtensionPreprocessingJS = {
     run: function (args) {
         const finish = (slug = "", dates = []) => args.completionFunction({slug, dates});
         try {
             const page = new URL(document.location.href);
+            if (page.origin === "https://leetcode.com" && /^\/submissions\/?$/.test(page.pathname)) {
+                return leetCodeHistory(page).then(result => args.completionFunction(result),
+                    () => args.completionFunction({kind:"leetcode-error"}));
+            }
             const path = page.pathname.match(/^\/problems\/([a-zA-Z0-9_-]+)\/history\/?$/);
             if (!["https://neetcode.io", "https://www.neetcode.io"].includes(page.origin)) return finish();
-            if (NeetHubActivity.settingsPage(page) || /^\/activity\/\d{4}-\d{2}-\d{2}\/?$/.test(page.pathname)) {
-                return NeetHubActivity.scan(page).then(result => args.completionFunction(result),
+            if (LeetBoardActivity.settingsPage(page) || /^\/activity\/\d{4}-\d{2}-\d{2}\/?$/.test(page.pathname)) {
+                return LeetBoardActivity.scan(page).then(result => args.completionFunction(result),
                     error => args.completionFunction({ kind: "error", reason: error.message || "incomplete" }));
             }
             if (!path) return finish();

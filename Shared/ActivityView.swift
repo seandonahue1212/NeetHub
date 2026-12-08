@@ -66,7 +66,7 @@ struct ContributionGrid: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("NeetCode. \(days.reduce(0) { $0 + $1.count }) solves in \(days.count) days. \(month.today.count) today. \(stale ? "Sync failed." : "")")
+        .accessibilityLabel("LeetBoard. \(days.reduce(0) { $0 + $1.count }) solves in \(days.count) days. \(month.today.count) today. \(stale ? "Sync failed." : "")")
     }
 
     private func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }

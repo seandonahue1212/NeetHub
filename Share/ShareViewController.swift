@@ -26,6 +26,7 @@ private struct SharedHistory: View {
     let finish: () -> Void
     @State private var account = Storage.connection
     @State private var report: ActivityReport?
+    @State private var leetCode: LeetCodeFeed?
     @State private var individual: ImportPlan?
     @State private var error: String?
     @State private var saving = false
@@ -36,10 +37,24 @@ private struct SharedHistory: View {
         NavigationStack {
             Group {
                 if saved {
-                    ContentUnavailableView("NeetHub is ready", systemImage: "checkmark.circle.fill",
+                    ContentUnavailableView("LeetBoard is ready", systemImage: "checkmark.circle.fill",
                         description: Text(report?.repository == nil
-                            ? "Your accepted history is saved on this iPhone. Open NeetHub to see your calendar."
-                            : "Your history is saved. New accepted solves will sync from GitHub. Add the NeetHub widget from your Home Screen."))
+                            ? "Your accepted history is saved on this iPhone. Open LeetBoard to see your calendar."
+                            : "Your history is saved. New accepted solves will sync from GitHub. Add the LeetBoard widget from your Home Screen."))
+                } else if let leetCode, let account {
+                    VStack(spacing: 18) {
+                        Label(leetCode.username, systemImage: "checkmark.seal.fill").foregroundStyle(.tint)
+                        Text("Import LeetCode history?").font(.title2.bold())
+                        Text("\(leetCode.solves.count) accepted submissions. Each problem counts once per local day on LeetCode.")
+                        if let error { Text(error).foregroundStyle(.red) }
+                        Button("Import history") {
+                            do {
+                                try Storage.mergeLeetCode(leetCode, for: account)
+                                WidgetCenter.shared.reloadAllTimelines()
+                                finish()
+                            } catch { self.error = error.localizedDescription }
+                        }.buttonStyle(.borderedProminent)
+                    }.multilineTextAlignment(.center).padding()
                 } else if let report {
                     confirmation(report)
                 } else if let error {
@@ -50,8 +65,8 @@ private struct SharedHistory: View {
                 } else {
                     VStack(spacing: 16) {
                         ProgressView()
-                        Text("Reading NeetCode activity").font(.headline)
-                        Text("Keep this sheet open while NeetHub checks each day for accepted results. Long histories take more time.")
+                        Text("Reading submission history").font(.headline)
+                        Text("Keep this sheet open while LeetBoard checks each day for accepted results. Long histories take more time.")
                             .multilineTextAlignment(.center).foregroundStyle(.secondary)
                     }.padding(32)
                 }
@@ -66,7 +81,7 @@ private struct SharedHistory: View {
         .tint(Color(red: 0.05, green: 0.50, blue: 0.39))
         .onAppear {
             guard !requested else { return }
-            guard let provider else { error = "Share the NeetCode website from Safari."; return }
+            guard let provider else { error = "Share your submissions page from Safari."; return }
             requested = true
             provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier, options: nil) { item, _ in
                 let data = (item as? NSDictionary)?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
@@ -78,13 +93,20 @@ private struct SharedHistory: View {
     @MainActor private func receive(_ data: [String: Any]) {
         do {
             switch data["kind"] as? String {
+            case "leetcode-error": throw LeetCode.Failure.incomplete
+            case "leetcode":
+                guard let name = account?.leetCodeUser else {
+                    error = "Connect your LeetCode username in LeetBoard first."
+                    return
+                }
+                leetCode = try LeetCodeFeed.backfill(data, for: name)
             case "activity":
                 let result = try ActivityReport(data)
                 if let account, !account.localOnly, account.repo.name.lowercased() != result.repository?.name.lowercased() {
                     throw ActivityReport.Failure.differentAccount
                 }
                 report = result
-                // Choosing NeetHub in Safari completes an import explicitly started in the app.
+                // Choosing LeetBoard in Safari completes an import explicitly started in the app.
                 // Keep the review for unrelated shares, empty scans and ambiguous one-day results.
                 if let request = Storage.safariRequest, result.days > 1, !result.rows.isEmpty,
                    request.matchesShare(account: account?.id, hasRepository: result.repository != nil,
@@ -99,7 +121,7 @@ private struct SharedHistory: View {
             default:
                 guard let account, let slug = data["slug"] as? String, HistoricalSolve.problem(slug) == slug,
                       let dates = data["dates"] as? [String], !dates.isEmpty else {
-                    error = "Open NeetCode’s GitHub settings in Safari, sign in and share that page to import all your accepted solves."
+                    error = "Share the LeetCode Submissions page or NeetCode GitHub settings from Safari."
                     return
                 }
                 let text = dates.prefix(1000).compactMap { value -> String? in
@@ -146,7 +168,7 @@ private struct SharedHistory: View {
             Section {
                 if let repo = result.repository {
                     Label(repo.name, systemImage: "arrow.triangle.2.circlepath")
-                    Text("NeetHub will check this repository for new solves. Keep Auto-commit and Accepted Only enabled.")
+                    Text("LeetBoard will check this repository for new solves. Keep Auto-commit and Accepted Only enabled.")
                 } else {
                     Label("On this iPhone only", systemImage: "iphone")
                 }
@@ -162,6 +184,6 @@ private struct SharedHistory: View {
                     }.frame(maxWidth: .infinity)
                 }.disabled(saving)
             }
-        }.navigationTitle("NeetHub").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("LeetBoard").navigationBarTitleDisplayMode(.inline)
     }
 }

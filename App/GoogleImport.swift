@@ -33,14 +33,14 @@ struct GoogleImport: View {
                         }
                     }
                     if enabled == true && request?.route != .shareSettings && request?.route != .shareActivity {
-                        step("safari", "Automatic import is available", "NeetHub Import is already enabled. Sign in with Google if asked, then keep the tab open until you see the saved count.")
+                        step("safari", "Automatic import is available", "LeetBoard Import is already enabled. Sign in with Google if asked, then keep the tab open until you see the saved count.")
                         launchButton(automatic: true)
                         Button("Use one Safari share instead") { start(automatic: false) }
                     } else {
                         step("1.circle", "Open NeetCode in Safari", account?.localOnly == true
                              ? "Sign in with Google if asked. Wait for Daily Activity to load."
                              : "Use Google if asked. Wait for your GitHub repository and Accepted Only to appear.")
-                        step("2.circle", "Tap Share → NeetHub", "One share covers all available dates. Look under More if needed. Keep the sheet open while the import finishes.")
+                        step("2.circle", "Tap Share → LeetBoard", "One share covers all available dates. Look under More if needed. Keep the sheet open while the import finishes.")
                         launchButton(automatic: false)
                         if account == nil {
                             Button("Use an existing GitHub sync only") { setup = true }
@@ -53,10 +53,10 @@ struct GoogleImport: View {
                     DisclosureGroup("Other import options", isExpanded: $otherOptions) {
                         VStack(alignment: .leading, spacing: 14) {
                             if account == nil {
-                                Text("No GitHub sync? Import privately from Daily Activity using Share → NeetHub. Connect GitHub later for automatic updates.")
+                                Text("No GitHub sync? Import privately from Daily Activity using Share → LeetBoard. Connect GitHub later for automatic updates.")
                                 Button("Open Daily Activity") { start(automatic: false, local: true) }
                             }
-                            Text("To skip the Share sheet, enable NeetHub Import and allow neetcode.io. You can disable it after importing.")
+                            Text("To skip the Share sheet, enable LeetBoard Import and allow neetcode.io. You can disable it after importing.")
                             if #available(iOS 26.2, *) {
                                 Button("Open extension settings") {
                                     openingSettings = true
@@ -70,7 +70,7 @@ struct GoogleImport: View {
                             }
                         }.font(.callout).padding(.top, 10)
                     }
-                    Text("Imports stay on this iPhone. NeetHub never asks for your Google password or publishes your past solutions.")
+                    Text("Imports stay on this iPhone. LeetBoard never asks for your Google password or publishes your past solutions.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 520, alignment: .leading).padding(24)
             }
@@ -102,7 +102,7 @@ struct GoogleImport: View {
         .onDisappear { if let request { Storage.endRequest(request.id) } }
     }
 
-    private var instructions: String { "Go to Settings → Apps → Safari → Extensions → NeetHub Import. On iOS 17, Safari is directly under Settings." }
+    private var instructions: String { "Go to Settings → Apps → Safari → Extensions → LeetBoard Import. On iOS 17, Safari is directly under Settings." }
 
     private func step(_ icon: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {

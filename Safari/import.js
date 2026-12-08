@@ -1,8 +1,8 @@
 (async () => {
     if (window !== window.top) return;
     const page = new URL(location.href);
-    const marker = page.hash.match(/^#neethub-import=([0-9a-f-]{36})$/i)?.[1];
-    if (!marker && page.pathname !== "/" && !NeetHubActivity.settingsPage(page)) return;
+    const marker = page.hash.match(/^#leetboard-import=([0-9a-f-]{36})$/i)?.[1];
+    if (!marker && page.pathname !== "/" && !LeetBoardActivity.settingsPage(page)) return;
     const send = message => browser.runtime.sendMessage(message);
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let banner;
@@ -16,13 +16,13 @@
             host.attachShadow({mode:"closed"}).appendChild(banner);
             document.documentElement.appendChild(host);
         }
-        banner.textContent = "NeetHub · " + message;
+        banner.textContent = "LeetBoard · " + message;
     }
     let active = false;
     try {
         const session = await send({action:"check", ...(marker ? {marker} : {})});
         if (!session?.active) {
-            if (marker) show("This import has expired. Start again in NeetHub.");
+            if (marker) show("This import has expired. Start again in LeetBoard.");
             return;
         }
         active = true;
@@ -31,7 +31,7 @@
         const started = since;
         while (Date.now() - started < 30 * 60 * 1000) {
             await wait(500);
-            const state = NeetHubActivity.accountState(document, new URL(location.href));
+            const state = LeetBoardActivity.accountState(document, new URL(location.href));
             if (state === "login") {
                 since = Date.now();
                 show("Sign in with Google. Your accepted solves will import automatically.");
@@ -49,7 +49,7 @@
             } else if ((state === "local" || state.startsWith("ready:")) && previous === state) {
                 show("Reading your activity dates. Keep this tab open.");
                 const sync = !session.local && state.startsWith("ready:");
-                const report = await NeetHubActivity.scan(new URL(location.href), sync,
+                const report = await LeetBoardActivity.scan(new URL(location.href), sync,
                     (i,n) => show("Checking date " + i + " of " + n + ". Keep this tab open."));
                 show("Saving your calendar…");
                 const result = await send({action:"save", request:session.request, report});
@@ -57,13 +57,13 @@
                 if (!Number.isInteger(result?.saved)) throw new Error("expired");
                 show(result.saved + (result.saved === 1 ? " accepted solve" : " accepted solves") +
                     " saved. " + (report.days === 1 ? "Only today was listed. " : "") +
-                    (result.sync ? "GitHub sync is on. " : "Saved on this iPhone. ") + "Return to NeetHub.");
+                    (result.sync ? "GitHub sync is on. " : "Saved on this iPhone. ") + "Return to LeetBoard.");
                 return;
             } else if (Date.now() - since > 60000) { throw new Error("timeout"); }
             previous = state;
         }
-        show("This import has expired. Start again in NeetHub.");
+        show("This import has expired. Start again in LeetBoard.");
     } catch {
-        if (marker || active) show("Couldn’t finish the import. Check your connection and start again in NeetHub.");
+        if (marker || active) show("Couldn’t finish the import. Check your connection and start again in LeetBoard.");
     }
 })();

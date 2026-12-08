@@ -21,17 +21,23 @@ struct HistoryHub: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 9) {
-                        Label(account.canSync ? "GitHub connected" : "On this iPhone", systemImage: "checkmark.circle.fill")
+                        Label(account.leetCodeUser != nil ? "LeetCode connected" : (account.canSync ? "GitHub connected" : "On this iPhone"), systemImage: "checkmark.circle.fill")
                             .font(.subheadline.bold()).foregroundStyle(.tint)
                         Text(firstRun ? "Bring in past solves" : "Solve history")
                             .font(.system(.title, design: .rounded, weight: .bold))
-                        Text(!account.canSync
-                             ? "Add accepted solves privately. You can connect GitHub later in Settings."
-                             : "New solves sync from GitHub. Add older accepted results here to fill in their original dates.")
+                        Text(account.canRefresh
+                             ? "Add older accepted results here to fill in their original dates."
+                             : "Add accepted solves privately. Connect a profile later for automatic updates.")
                             .font(.callout).foregroundStyle(.secondary)
                     }.padding(.vertical, 5)
                 }.listRowBackground(Color.clear).listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                 if let message { Section { Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.tint) } }
+                if account.leetCodeUser != nil {
+                    Section("LeetCode") {
+                        Link("Open LeetCode submissions", destination: URL(string: "https://leetcode.com/submissions/")!)
+                        Text("In Safari, tap Share → LeetBoard to import your older accepted solves.").font(.footnote)
+                    }
+                }
                 Section {
                     Button { signIn(true) } label: {
                         Label("Import with Google", systemImage: "safari")
@@ -45,7 +51,7 @@ struct HistoryHub: View {
                     option(.manual, "Add by date", "Use a problem link and a calendar day", "calendar.badge.plus")
                     option(.paste, "Import a list", "Paste rows or choose a text file", "doc.on.clipboard")
                 } footer: {
-                    Text("Each problem counts once per day. Imports stay on this device and never upload code.")
+                    Text("Each problem counts once per site per day. Imports stay on this device and never upload code.")
                 }
                 Section {
                     NavigationLink(value: Route.archive) {
@@ -135,7 +141,7 @@ private struct WidgetGuide: View {
             Section {
                 Label("Touch and hold an empty area of your Home Screen.", systemImage: "1.circle")
                 Label("Tap Edit, then Add Widget, or tap the plus button.", systemImage: "2.circle")
-                Label("Search for NeetHub. Pick 7 or 16 weeks and tap Add Widget.", systemImage: "3.circle")
+                Label("Search for LeetBoard. Pick 7 or 16 weeks and tap Add Widget.", systemImage: "3.circle")
             }
         }.navigationTitle("Add the widget").navigationBarTitleDisplayMode(.inline)
     }
@@ -161,9 +167,9 @@ private struct HistoryEntry: View {
                     TextField("Paste a problem URL or ID", text: $source)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().focused($editing)
                     DatePicker("Accepted on", selection: $day, in: ...Date.now, displayedComponents: .date)
-                    Toggle("NeetCode marked this Accepted", isOn: $accepted)
+                    Toggle("This submission was accepted", isOn: $accepted)
                 } header: { Text("Accepted submission") } footer: {
-                    Text("For Two Sum, paste its NeetCode link or enter two-integer-sum. Use the ID in the URL so the same solve from GitHub won’t count twice.")
+                    Text("Paste the problem link to identify LeetCode or NeetCode. A plain ID counts as NeetCode.")
                 }
             } else {
                 Section {
@@ -172,7 +178,7 @@ private struct HistoryEntry: View {
                         .font(.system(.callout, design: .monospaced)).accessibilityLabel("Accepted submissions")
                     Button("Choose a file", systemImage: "doc") { files = true }
                 } header: { Text("Paste accepted solves") } footer: {
-                    Text("Each row needs a problem URL or ID, a date, and the verdict Accepted. Separate fields with commas or tabs. Missing and other verdicts are skipped.")
+                    Text("Use a LeetCode or NeetCode problem URL (plain IDs count as NeetCode), a date, and the verdict Accepted. Separate fields with commas or tabs. Missing and other verdicts are skipped.")
                 }
                 Section("Examples") {
                     Text("binary-search,2025-08-14,Accepted\ntwo-integer-sum,2025-08-15T20:12:00Z,Accepted")
@@ -189,7 +195,8 @@ private struct HistoryEntry: View {
                     if manual {
                         guard let slug = HistoricalSolve.problem(source) else { error = HistoricalSolve.Issue.problem.rawValue; return }
                         guard accepted else { return }
-                        text = slug + "," + HistoricalSolve.dayString(day) + ",Accepted"
+                        let link = source.lowercased().contains("leetcode.com/") ? "https://leetcode.com/problems/" + slug : slug
+                        text = link + "," + HistoricalSolve.dayString(day) + ",Accepted"
                     } else { text = source }
                     guard text.utf8.count <= 1_000_000, text.split(whereSeparator: \.isNewline).count <= 5000 else {
                         error = "Import up to 5,000 rows or 1 MB at a time."; return

@@ -8,7 +8,10 @@ struct HistoricalSolve: Codable, Identifiable, Equatable {
     let timestamp: Date?
     // Missing in earlier archives where an unlabeled row could be imported.
     let accepted: Bool?
-    var id: String { slug + "|" + day + "|" + (timestamp.map { String($0.timeIntervalSince1970) } ?? "") }
+    private let source: Platform?
+    var platform: Platform { source ?? .neetCode }
+    var key: String { Problem(platform: platform, slug: slug).key }
+    var id: String { key + "|" + day + "|" + (timestamp.map { String($0.timeIntervalSince1970) } ?? "") }
 
     static func calendar(_ zone: TimeZone) -> Calendar {
         var result = Calendar(identifier: .gregorian)
@@ -23,7 +26,7 @@ struct HistoricalSolve: Codable, Identifiable, Equatable {
 
     func solve(zone: TimeZone = .current) -> Solve? {
         guard accepted == true, let date = timestamp ?? Self.localDate(day, zone: zone) else { return nil }
-        return Solve(slug, date)
+        return Solve(slug, date, platform: platform)
     }
 
     static func localDate(_ string: String, zone: TimeZone) -> Date? {
@@ -40,7 +43,7 @@ struct HistoricalSolve: Codable, Identifiable, Equatable {
         var value = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let url = URL(string: value), url.scheme == "https" {
             let parts = url.pathComponents
-            guard ["neetcode.io", "www.neetcode.io"].contains(url.host ?? ""),
+            guard ["neetcode.io", "www.neetcode.io", "leetcode.com", "www.leetcode.com"].contains(url.host ?? ""),
                   parts.count >= 3, parts[1] == "problems" else { return nil }
             value = parts[2]
         }
@@ -49,7 +52,7 @@ struct HistoricalSolve: Codable, Identifiable, Equatable {
     }
 
     enum Issue: String, Error, LocalizedError {
-        case problem = "Use a NeetCode problem link or the ID from its URL."
+        case problem = "Use a LeetCode or NeetCode problem link, or a NeetCode ID."
         case date = "Use YYYY-MM-DD or an ISO timestamp with a time zone."
         case future = "This date or time is in the future."
         case status = "Skipped a result that wasn’t marked Accepted."
@@ -59,6 +62,8 @@ struct HistoricalSolve: Codable, Identifiable, Equatable {
 
     init(problem: String, date text: String, now: Date = .now, zone: TimeZone = .current) throws {
         guard let slug = Self.problem(problem) else { throw Issue.problem }
+        let host = URL(string: problem.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased()
+        source = ["leetcode.com", "www.leetcode.com"].contains(host ?? "") ? .leetCode : .neetCode
         self.slug = slug
         accepted = true
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,7 +105,7 @@ struct ImportPlan {
 
     init(text: String, existing: [Solve], now: Date = .now, zone: TimeZone = .current) {
         typealias Row = HistoricalSolve
-        var known = Set(existing.map { $0.slug.lowercased() + "|" + Row.dayString($0.date, zone: zone) })
+        var known = Set(existing.map { $0.problem.key + "|" + Row.dayString($0.date, zone: zone) })
         var pending = [String: Int]()
         for (i, line) in text.split(whereSeparator: \.isNewline).enumerated() {
             let fields = line.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == "\t" })
@@ -111,7 +116,7 @@ struct ImportPlan {
                 guard fields.count == 3 else { throw Row.Issue.format }
                 if fields[2].lowercased() != "accepted" { throw Row.Issue.status }
                 let item = try Row(problem: fields[0], date: fields[1], now: now, zone: zone)
-                let key = item.slug + "|" + item.day
+                let key = item.key + "|" + item.day
                 if known.insert(key).inserted {
                     pending[key] = rows.count
                     rows.append(item)
@@ -138,7 +143,7 @@ struct ActivityReport {
             switch self {
             case .incomplete: return "Couldn’t verify every activity date. Check your NeetCode sign-in and try again. Your saved history is unchanged."
             case .filter: return "On NeetCode’s GitHub page, connect your account and enable Auto-commit on submission with Accepted Only. Wait for your repository link to appear, then try again."
-            case .differentAccount: return "This repository doesn’t match NeetHub. Switch to the matching NeetCode account before importing."
+            case .differentAccount: return "This repository doesn’t match LeetBoard. Switch to the matching NeetCode account before importing."
             }
         }
     }
@@ -165,7 +170,7 @@ struct ActivityReport {
                   let time = item["timestamp"], time.hasSuffix("Z"),
                   let row = try? HistoricalSolve(problem: slug, date: time, now: now, zone: zone),
                   let timestamp = row.timestamp else { throw Failure.incomplete }
-            let key = row.slug + "|" + row.day
+            let key = row.key + "|" + row.day
             if timestamp < (unique[key]?.timestamp ?? .distantFuture) { unique[key] = row }
         }
         rows = unique.values.sorted { ($0.day, $0.slug) > ($1.day, $1.slug) }
@@ -175,11 +180,11 @@ struct ActivityReport {
         var keys = Set<String>()
         let confirmed = rows.filter { row in
             guard let solve = row.solve(zone: zone) else { return false }
-            return keys.insert(row.slug + "|" + HistoricalSolve.dayString(solve.date, zone: zone)).inserted
+            return keys.insert(row.key + "|" + HistoricalSolve.dayString(solve.date, zone: zone)).inserted
         }
         return confirmed + saved.filter { row in
             guard let solve = row.solve(zone: zone) else { return true }
-            return !keys.contains(row.slug + "|" + HistoricalSolve.dayString(solve.date, zone: zone))
+            return !keys.contains(row.key + "|" + HistoricalSolve.dayString(solve.date, zone: zone))
         }
     }
 }

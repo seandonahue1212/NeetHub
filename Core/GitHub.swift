@@ -10,7 +10,7 @@ enum SyncError: LocalizedError {
         case .missing: return "Repository unavailable. Check your GitHub username and NeetCode sync settings. If the repository is private, add a read-only token."
         case .limited: return "GitHub’s request limit was reached. Try again later."
         case .service: return "GitHub didn’t return a usable commit history. Try again later."
-        case .storage: return "Couldn’t access NeetHub’s storage. Unlock your iPhone and try again."
+        case .storage: return "Couldn’t access LeetBoard’s storage. Unlock your iPhone and try again."
         case .tooMany: return "Too many commits to sync safely. Use a dedicated NeetCode repository."
         }
     }
@@ -56,7 +56,8 @@ struct GitHub {
     }) { self.transport = transport }
 
     func fetch(_ repo: Repository, token: String?, now: Date = .now,
-               calendar: Calendar = .current) async throws -> History {
+               calendar: Calendar = .current, otherSolves: [Solve] = [],
+               acceptedSince: Date? = nil) async throws -> History {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         var solves = [Solve]()
@@ -81,7 +82,7 @@ struct GitHub {
                 ]
                 var request = URLRequest(url: url.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 18)
                 request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                request.setValue("NeetHub-iOS", forHTTPHeaderField: "User-Agent")
+                request.setValue("LeetBoard-iOS", forHTTPHeaderField: "User-Agent")
                 if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
                 let (data, response) = try await transport(request)
                 guard let http = response as? HTTPURLResponse else { throw SyncError.service }
@@ -105,9 +106,11 @@ struct GitHub {
                 if records.count < 100 { break }
                 page += 1
             }
-            let window = Month(solves, now: end, calendar: calendar)
+            // A streak can alternate between LeetCode, imports and GitHub.
+            let eligible = solves.filter { $0.date >= (acceptedSince ?? .distantPast) }
+            let window = Month(eligible + otherSolves, now: end, calendar: calendar)
             let required = Month.gridCapacity - (end == now && window.today.count == 0 ? 1 : 0)
-            if window.streak < required { break }
+            if window.streak < required || start <= (acceptedSince ?? .distantPast) { break }
             end = start.addingTimeInterval(-1)
         }
         return History(solves: solves, synced: now, ignoredImports: ignored)

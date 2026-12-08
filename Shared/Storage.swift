@@ -8,6 +8,8 @@ struct Connection: Codable, Equatable {
     let usesToken: Bool
     var acceptedSince: Date?
     var lastBackfill: Date?
+    var leetCodeUser: String?
+    var canRefresh: Bool { canSync || leetCodeUser != nil }
     var canSync: Bool { !localOnly && acceptedSince != nil }
     var localOnly: Bool { repo == .onDevice }
     var archive: String { id.uuidString + "-history.json" }
@@ -37,7 +39,11 @@ enum Storage {
     static func history(_ account: Connection) -> History? {
         guard let remote: History = read(account.id.uuidString) else { return nil }
         let local = imports(account).compactMap { $0.solve() }
-        return History(solves: remote.acceptedCommits(since: account.acceptedSince) + local, synced: remote.synced, ignoredImports: remote.ignoredImports)
+        let feed = leetCode(account)
+        let last = feed?.synced ?? (account.leetCodeUser == nil ? remote.synced : .distantPast)
+        let combined = remote.acceptedCommits(since: account.acceptedSince) + local + (feed?.solves ?? [])
+        return History(solves: combined, synced: account.canSync ? min(remote.synced, last) : last,
+                       ignoredImports: remote.ignoredImports)
     }
 
     static func startLocal() throws {
@@ -69,11 +75,11 @@ enum Storage {
         var added = 0
         try editImports(account) { rows in
             let remote: History? = read(account.id.uuidString)
-            let solves = (remote?.acceptedCommits(since: account.acceptedSince) ?? []) + rows.compactMap { $0.solve() }
-            var known = Set(solves.map { $0.slug.lowercased() + "|" + HistoricalSolve.dayString($0.date) })
+            let solves = (remote?.acceptedCommits(since: account.acceptedSince) ?? []) + rows.compactMap { $0.solve() } + (leetCode(account)?.solves ?? [])
+            var known = Set(solves.map { $0.problem.key + "|" + HistoricalSolve.dayString($0.date) })
             for row in candidates {
                 guard let solve = row.solve(), solve.date <= Date.now else { continue }
-                let key = row.slug + "|" + HistoricalSolve.dayString(solve.date)
+                let key = row.key + "|" + HistoricalSolve.dayString(solve.date)
                 if known.insert(key).inserted { rows.append(row); added += 1 }
             }
         }
@@ -130,7 +136,8 @@ enum Storage {
                         acceptedSince: Date? = nil, report: ActivityReport? = nil) throws {
         let old = connection
         let account = Connection(id: UUID(), repo: repo, usesToken: token != nil, acceptedSince: acceptedSince,
-                                 lastBackfill: report?.start ?? (old?.localOnly == true || old?.repo == repo ? old?.lastBackfill : nil))
+                                 lastBackfill: report?.start ?? (old?.localOnly == true || old?.repo == repo ? old?.lastBackfill : nil),
+                                 leetCodeUser: old?.leetCodeUser)
         if let token {
             var q = query(account)
             q[kSecValueData as String] = Data(token.utf8)
@@ -143,7 +150,7 @@ enum Storage {
                 let source = folder.appendingPathComponent(old.archive)
                 if FileManager.default.fileExists(atPath: source.path) {
                     records = try JSONDecoder().decode([HistoricalSolve].self, from: Data(contentsOf: source))
-                    guard records.isEmpty || old.localOnly || old.repo.name.lowercased() == repo.name.lowercased() else {
+                    guard records.isEmpty || old.localOnly || repo == .onDevice || old.repo.name.lowercased() == repo.name.lowercased() else {
                         throw HistoryError.switchAccount
                     }
                 }
@@ -175,35 +182,96 @@ enum Storage {
 
     static func disconnect() throws {
         guard let account = connection, let folder else { throw SyncError.storage }
-        try FileManager.default.removeItem(at: folder.appendingPathComponent("connection.json"))
-        clear(account)
+        if account.leetCodeUser != nil {
+            try connect(.onDevice, token: nil, history: History(solves: [], synced: .now, ignoredImports: false))
+        } else {
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("connection.json"))
+            clear(account)
+        }
+    }
+
+    private static func leetCode(_ account: Connection) -> LeetCodeFeed? {
+        guard let name = account.leetCodeUser, let feed: LeetCodeFeed = read("leetcode.json"),
+              feed.username == name else { return nil }
+        return feed
+    }
+
+    static func connectLeetCode(_ feed: LeetCodeFeed, expected: Connection?) throws {
+        guard connection == expected, expected?.leetCodeUser == nil else { throw LeetCode.Failure.mismatch }
+        if expected == nil { try startLocal() }
+        guard var account = connection else { throw SyncError.storage }
+        account.leetCodeUser = feed.username
+        try write(feed, file: "leetcode.json")
+        try write(account, file: "connection.json")
+    }
+
+    static func disconnectLeetCode(_ account: Connection) throws {
+        guard let folder, account == connection else { throw SyncError.storage }
+        var updated = account
+        updated.leetCodeUser = nil
+        try write(updated, file: "connection.json")
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("leetcode.json"))
+    }
+
+    // Serialize read/merge/write across the widget, app and Share sheet. A
+    // refresh must never replace the archive with only the most recent page.
+    static func mergeLeetCode(_ feed: LeetCodeFeed, for account: Connection) throws {
+        guard let url = folder?.appendingPathComponent("leetcode.json") else { throw SyncError.storage }
+        var error: NSError?
+        var result: Result<Void, Error>?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &error) { _ in
+            result = Result {
+                guard account == connection, account.leetCodeUser?.lowercased() == feed.username.lowercased()
+                else { throw LeetCode.Failure.mismatch }
+                let previous = leetCode(account)
+                if previous == nil && FileManager.default.fileExists(atPath: url.path) { throw SyncError.storage }
+                try write(try previous?.merging(feed) ?? feed, file: "leetcode.json")
+            }
+        }
+        if let error { throw error }
+        guard let result else { throw SyncError.storage }
+        try result.get()
+    }
+
+    private static func refreshGitHub(_ account: Connection) async throws {
+        guard account.canSync else { return }
+        let other = imports(account).compactMap { $0.solve() } + (leetCode(account)?.solves ?? [])
+        let result = try await GitHub().fetch(account.repo, token: token(account), otherSolves: other,
+                                               acceptedSince: account.acceptedSince)
+        try Task.checkCancellation()
+        guard connection == account else { throw CancellationError() }
+        if let cached: History = read(account.id.uuidString), cached.synced > result.synced { return }
+        try write(result, file: account.id.uuidString)
     }
 
     static func refresh(_ account: Connection) async throws -> History {
-        if !account.canSync {
-            guard let stored = history(account) else { throw SyncError.storage }
-            return stored
+        async let github: Void = refreshGitHub(account)
+        var failure: Error?
+        if let name = account.leetCodeUser {
+            do {
+                let feed = try await LeetCode().fetch(name)
+                try Task.checkCancellation()
+                try mergeLeetCode(feed, for: account)
+            } catch { failure = error }
         }
-        let result = try await GitHub().fetch(account.repo, token: token(account))
-        try Task.checkCancellation()
-        guard connection == account else { throw CancellationError() }
-        if let cached = history(account), cached.synced > result.synced { return cached }
-        try write(result, file: account.id.uuidString)
-        return history(account) ?? result
+        do { try await github } catch { failure = error }
+        if let failure { throw failure }
+        guard account == connection, let cached = history(account) else { throw SyncError.storage }
+        return cached
     }
 }
 
 // WidgetKit reloads the tapped widget after perform() returns. Finish the write first,
 // so the timeline provider can render the fresh cache without a second GitHub call.
-struct RefreshNeetHubIntent: AppIntent {
-    static var title: LocalizedStringResource = "Refresh NeetHub"
+struct RefreshLeetBoardIntent: AppIntent {
+    static var title: LocalizedStringResource = "Refresh LeetBoard"
     static var isDiscoverable: Bool { false }
     static var openAppWhenRun: Bool { false }
 
     func perform() async throws -> some IntentResult {
         guard let account = Storage.connection else { return .result() }
         if RefreshPolicy.needsSync(Storage.history(account), at: .now, after: 3) {
-            _ = try await Storage.refresh(account)
+            _ = try? await Storage.refresh(account)
         }
         return .result()
     }

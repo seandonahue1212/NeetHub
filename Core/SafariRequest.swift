@@ -25,7 +25,7 @@ struct SafariRequest: Codable, Equatable {
             return URL(string: "https://neetcode.io/activity/" + today)!
         }
         let attempt = Int(expires.timeIntervalSince1970 * 1000)
-        return URL(string: "https://neetcode.io/?neethub=\(attempt)#neethub-import=" + id.uuidString)!
+        return URL(string: "https://neetcode.io/?leetboard=\(attempt)#leetboard-import=" + id.uuidString)!
     }
 
     func matchesShare(account: UUID?, hasRepository: Bool, started: Date, now: Date = .now) -> Bool {

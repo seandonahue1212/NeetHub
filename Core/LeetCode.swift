@@ -74,9 +74,10 @@ struct LeetCode {
         let (bytes, response) = try await transport(request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let result = try? JSONDecoder().decode(Response.self, from: bytes) else { throw Failure.service }
-        guard let user = result.data?.matchedUser?.username else { throw Failure.privateProfile }
-        guard user.lowercased() == name.lowercased(), result.errors?.isEmpty != false,
-              let rows = result.data?.recentAcSubmissionList else { throw Failure.service }
+        guard result.errors?.isEmpty != false, let data = result.data else { throw Failure.service }
+        guard let user = data.matchedUser?.username else { throw Failure.privateProfile }
+        guard user.lowercased() == name.lowercased(),
+              let rows = data.recentAcSubmissionList else { throw Failure.service }
         return LeetCodeFeed(username: user, synced: now, solves: try rows.map { try $0.solve(now: now) })
     }
 }

@@ -65,6 +65,27 @@ final class LeetCodeTests: XCTestCase {
         XCTAssertThrowsError(try LeetCode.username("a/b"))
     }
 
+    func testDistinguishesServiceErrorsFromMissingProfiles() async throws {
+        let cases: [(String, LeetCode.Failure)] = [
+            (#"{"errors":[{"message":"temporarily unavailable"}],"data":null}"#, .service),
+            (#"{"errors":[{"message":"lookup failed"}],"data":{"matchedUser":null}}"#, .service),
+            (#"{"data":{"matchedUser":null,"recentAcSubmissionList":[]}}"#, .privateProfile)
+        ]
+        for (json, expected) in cases {
+            let client = LeetCode { request in
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200,
+                                               httpVersion: nil, headerFields: nil)!
+                return (Data(json.utf8), response)
+            }
+            do {
+                _ = try await client.fetch("example", now: time)
+                XCTFail("Expected the lookup to fail for: \(json)")
+            } catch let error as LeetCode.Failure {
+                XCTAssertEqual(error, expected)
+            }
+        }
+    }
+
     func testRetainsEarlierDatesAndRejectsUnverifiedRows() throws {
         var raw: [String: Any] = ["kind":"leetcode", "username":"example", "complete":true]
         var row = ["titleSlug":"binary-search", "timestamp":"1770000000", "status":"Accepted"]

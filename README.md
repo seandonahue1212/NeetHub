@@ -29,8 +29,19 @@ The public feed is limited. If more submissions occur between checks than it ret
 
 1. Choose the way you sign in to NeetCode. Already using LeetBoard? Open **Add past solves** and choose your sign-in method.
 2. For **GitHub**, sign in inside LeetBoard and keep the app open. For **Google**, follow the steps below.
-3. For automatic widget updates, enable **Auto-commit on submission** and **Accepted Only** in [NeetCode’s GitHub settings](https://neetcode.io/profile/github). NeetCode publishes future solution code to a public GitHub repository. Skip **Sync All Now**. For private tracking you can import on this device without connecting GitHub.
+3. For automatic widget updates, enable **Auto-commit on submission** and **Accepted Only** in [NeetCode’s GitHub settings](https://neetcode.io/profile/github). NeetCode publishes future solution code to a public GitHub repository. Skip **Sync All Now**. For automatic private tracking in Chrome on a Mac, use the extension below.
 4. Touch and hold the Home Screen, tap **Edit → Add Widget** (or **+**), search for **LeetBoard**, and choose a size.
+
+### Automatic NeetCode sync with a private repository
+
+If you solve in Chrome, Edge or Brave on a Mac, the **LeetBoard Private Sync** extension reads your signed-in NeetCode Daily Activity page. It writes an accepted problem ID and its original UTC solve time to `.leetboard/accepted/` in your private repository. The existing iPhone app reads the dated commits. The extension never sends solution code.
+
+1. Keep your existing Accepted Only start date in LeetBoard. Disable NeetCode’s native auto-commit, then make the submissions repository private in GitHub.
+2. From a checkout of this project, run `./Chrome/build.sh`. Open your browser’s extensions page, turn on **Developer mode**, choose **Load unpacked**, and select `build/LeetBoardPrivateSync`. Keep this folder in place.
+3. In the browser profile you use for NeetCode, sign in normally and click the extension’s toolbar icon. Enter the private repository name and a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) scoped to that repository with **Contents → Read and write**. Choose **Enable automatic sync**. It binds to the signed-in NeetCode profile. The token stays in extension storage on this Mac.
+4. On iPhone, open **LeetBoard → gear → Private repository**, enter a separate token limited to the same repo with **Contents → Read-only**, and save. Your existing confirmed Accepted Only date applies to both native and extension commits.
+
+Tracking starts on the UTC day you enable it. The extension checks on browser startup, after visiting or submitting on NeetCode, and about every five minutes while a NeetCode tab is open. It briefly opens its own background tab. If the Mac sleeps or Chrome is closed, it catches up on the next check. Keep the browser profile signed in. Click the extension to see its last check or retry an error. The widget follows its usual iOS refresh schedule. Older solves already in LeetBoard continue to count.
 
 ### Sign in with Google
 

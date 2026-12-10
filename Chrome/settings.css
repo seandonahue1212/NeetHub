@@ -1,0 +1,7 @@
+:root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif} body{margin:0}
+main{max-width:34rem;margin:clamp(1rem,6vw,5rem) auto;padding:0 1.4rem}
+h1{font-size:1.9rem;letter-spacing:-.035em} h2{font-size:1.2rem;margin-top:2rem}
+label{display:block;font-weight:600;margin:1.2rem 0 .3rem} input{box-sizing:border-box;width:100%;padding:.7rem;border:1px solid GrayText;border-radius:.4rem;font:inherit}
+button{padding:.65rem 1rem;border:0;border-radius:.5rem;background:#08694e;color:white;font:600 1rem system-ui;cursor:pointer}
+.secondary{background:ButtonFace;color:ButtonText;border:1px solid GrayText} button:disabled{opacity:.55}
+#status{font-weight:600} [hidden]{display:none}

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "LeetBoard Private Sync",
+  "version": "1.0.0",
+  "description": "Send accepted NeetCode problem IDs and solve times to your private GitHub repository for the LeetBoard widget.",
+  "permissions": ["storage", "alarms", "scripting"],
+  "host_permissions": ["https://neetcode.io/*", "https://api.github.com/*"],
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "action": {"default_title": "LeetBoard private sync"},
+  "options_page": "settings.html",
+  "content_scripts": [{"matches": ["https://neetcode.io/*"], "js": ["visit.js"]}]
+}

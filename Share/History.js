@@ -40,22 +40,22 @@ const LeetBoardActivity = (() => {
     // Daily Activity exposes the display name, but its row action has the actual
     // problem URL. Resolve that action synchronously in the page's own JS world.
     // Only the newly created activity frame is affected. Never open problem tabs.
+    function markProblemLinks(doc, win) {
+        const original = win.open;
+        try {
+            for (const row of doc.querySelectorAll("app-activity tr.submission-row")) {
+                if (row.querySelector(".status-badge.accepted")?.textContent.trim() !== "Accepted") continue;
+                let href = "";
+                win.open = path => { href = String(path); return null; };
+                if (win.open === original) return;
+                try { row.click(); } finally { win.open = original; }
+                if (href) row.setAttribute("data-leetboard-link", href);
+            }
+        } finally { win.open = original; }
+    }
     function resolveIDs(doc) {
         const script = doc.createElement("script");
-        script.textContent = `(() => {
-            const original = window.open;
-            try {
-                for (const row of document.querySelectorAll("app-activity tr.submission-row")) {
-                    if (row.querySelector(".status-badge.accepted")?.textContent.trim() !== "Accepted") continue;
-                    let href = "";
-                    window.open = path => { href = String(path); return null; };
-                    if (window.open === original) return;
-                    row.click();
-                    window.open = original;
-                    if (href) row.setAttribute("data-leetboard-link", href);
-                }
-            } finally { window.open = original; }
-        })();`;
+        script.textContent = "(" + markProblemLinks.toString() + ")(document, window)";
         doc.documentElement.appendChild(script);
         script.remove();
     }
@@ -71,7 +71,7 @@ const LeetBoardActivity = (() => {
         requireValue(results.length === expected, "incomplete");
         return results;
     }
-    async function activity(frame, origin, progress = () => {}) {
+    async function activity(frame, origin, progress = () => {}, options = {}) {
         const doc = frame.contentDocument;
         const win = frame.contentWindow;
         const root = requireValue(doc.querySelector("app-activity"));
@@ -85,14 +85,15 @@ const LeetBoardActivity = (() => {
         find(".date-selector .dropdown-trigger").click();
         await until(() => dates().length && !find(".loading-state"));
         // The site adds 20 dates per scroll. Never assume the first page is all.
-        while (true) {
+        const todayOnly = options.sinceDay === new Date().toISOString().slice(0, 10);
+        while (!todayOnly) {
             const count = dates().length;
             scroll();
             await pause(350);
             await until(() => !find(".dropdown-loading"));
             if (dates().length === count) break;
         }
-        const days = dates();
+        const days = todayOnly ? dates().slice(0, 1) : dates();
         requireValue(days.length && text(days[0]) === "Today", "incomplete");
         const seen = new Set(), submissions = [];
         for (const [index, item] of days.entries()) {
@@ -110,6 +111,7 @@ const LeetBoardActivity = (() => {
                     { weekday:"long", year:"numeric", month:"long", day:"numeric", timeZone:"UTC" });
                 if (text(find(".selected-date")) === expected) return path[1];
             });
+            if (options.sinceDay && day < options.sinceDay) break;
             requireValue(!seen.has(day), "incomplete");
             seen.add(day);
             if (find(".empty-state")) { requireValue(index === 0, "incomplete"); continue; }
@@ -130,7 +132,8 @@ const LeetBoardActivity = (() => {
                 await until(() => rowCount() > previous, 4000);
             }
             requireValue(rowCount() === total, "incomplete");
-            resolveIDs(doc);
+            if (options.pageWorld) markProblemLinks(doc, win);
+            else resolveIDs(doc);
             submissions.push(...readRows(root, day, accepted, origin));
         }
         return { days: seen.size, submissions };
@@ -151,7 +154,7 @@ const LeetBoardActivity = (() => {
         return "loading";
     }
 
-    async function scan(page, sync = settingsPage(page), progress) {
+    async function scan(page, sync = settingsPage(page), progress, options) {
         const start = new Date();
         const repo = sync ? settings(document) : "";
         const frame = document.createElement("iframe");
@@ -161,7 +164,7 @@ const LeetBoardActivity = (() => {
         document.body.appendChild(frame);
         try {
             await until(() => frame.contentDocument?.querySelector("app-activity .date-selector button.dropdown-item"));
-            const report = await activity(frame, page.origin, progress);
+            const report = await activity(frame, page.origin, progress, options);
             if (sync) requireValue(settings(document) === repo, "filter");
             return { kind:"activity", repo, start:start.toISOString(), ...report };
         } finally { frame.remove(); }
